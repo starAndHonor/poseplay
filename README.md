@@ -4,6 +4,18 @@
 
 当前支持双视频分析与摄像头实时跟练，不需要 RGBD 相机、训练数据或付费 API。
 
+## 系统总览 / System overview
+
+![PosePlay 动作与表情模仿评估系统总览](docs/figures/poseplay_main_figure_final_hd.png)
+
+[高清 PNG](docs/figures/poseplay_main_figure_final_hd.png) · [论文排版 PDF](docs/figures/poseplay_main_figure_final.pdf) · [原始分辨率 PNG](docs/figures/poseplay_main_figure_final_original.png) · [中英文图注](docs/figures/poseplay_main_figure_final_captions.md) · [LaTeX 插图代码](docs/figures/poseplay_main_figure_final.tex)
+
+**中文图注。** PosePlay 动作与面部表情模仿评估系统总览。(a) 输入参考视频与上传的玩家视频或摄像头视频流；示例展示相近的手臂姿态和不同强度的微笑。(b) 使用冻结的 MediaPipe Tasks 预训练模型估计 33 个人体关键点、478 个面部关键点、面部表情系数和头部旋转。(c) 利用估计的三维人体姿态进行上肢几何比较，并以面部关键点、选定的表情系数及头部旋转表征面部行为。青绿色与橙色分别表示参考与玩家。(d) 经归一化与观测质量掩码处理后进行比较：实时模式在对应参考时刻提供暂定评分；录制结束后，对完整序列执行受约束动态时间规整（DTW），并结合节奏项与幅度完成度项，计算最终动作、表情及综合评分。所有三维数据均为单目模型估计，而非实测深度。图中人物、关键点形态、表情系数柱及评分条均为示意，不代表实验测量结果。
+
+**English caption.** Overview of PosePlay for action and facial-expression imitation assessment. (a) A reference video and an uploaded player video or webcam stream provide RGB inputs; the example illustrates similar arm poses with different smile intensities. (b) Frozen MediaPipe Tasks models estimate 33 body landmarks, 478 face landmarks, facial blendshape coefficients, and head rotation. (c) The estimated 3D body configuration supports upper-body geometric comparison, while facial landmarks, selected expression coefficients, and head rotation characterize facial behavior. Teal and orange denote the reference and player, respectively. (d) Normalization and observation-quality masking precede comparison. Live mode provides provisional scores at the corresponding reference time; after recording, complete sequences are evaluated using constrained dynamic time warping (DTW) with temporal and amplitude-completion terms to produce final action, expression, and overall scores. All 3D data are monocular model estimates rather than measured depth. The people, landmark configurations, coefficient bars, and score bars are schematic illustrations, not experimental measurements.
+
+高清 PNG 为 5322 × 2661、300 dpi，由 1774 × 887 定稿图三倍重采样；PDF 内嵌位图。图中表情系数类别用于说明方法，实际评分通道以实现为准。
+
 ## 启动
 
 需要 Linux、Python 3.12、Node 22；推荐使用 uv。实时录制和测试素材生成需要系统 FFmpeg。已经完成环境安装、模型准备及前端构建时，直接运行：
