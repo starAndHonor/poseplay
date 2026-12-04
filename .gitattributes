@@ -1,0 +1,13 @@
+# Consistent line endings across Linux, macOS and Windows checkouts
+* text=auto eol=lf
+
+# Media is normally excluded; retain binary semantics if explicitly added
+*.mp4 binary
+*.webm binary
+*.mov binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.y4m binary
+*.zip binary
+*.task binary

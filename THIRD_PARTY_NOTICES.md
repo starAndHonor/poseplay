@@ -1,0 +1,25 @@
+# Third party sources
+
+## Direct dependencies and pretrained models
+
+- MediaPipe: https://github.com/google-ai-edge/mediapipe — Apache-2.0 code. We use the installed Tasks Python SDK; we did not train the body/face networks. Official integration patterns: https://github.com/google-ai-edge/mediapipe-samples .
+- Official model bundles: versioned Google-hosted `pose_landmarker_full/float16/1` and `face_landmarker/float16/1`; URLs and SHA-256 in `models/models_manifest.json`. Model card and distribution terms must be checked before redistributing a binary release. Current setup downloads resources for local use.
+- NumPy, OpenCV, FastAPI, Uvicorn, python-multipart, React, Vite, Lucide: installed as dependencies; their source licenses remain with their packages. Lock files identify exact versions.
+- FFmpeg: optional system executable used only to prepare test clips; it is not bundled. Redistribution terms depend on the actual FFmpeg build.
+
+## Design references, no source copied
+
+- Groovy: https://github.com/JoeyWangTW/groovy — game workflow, fixed mirror setting and replay inspiration. MIT as indicated by the repository.
+- DanceCompare: https://github.com/TonyCQin/dance_video_comparison — inspiration for two-video upload, async job results and segmented feedback. No code copied; explicit code license was not found during design research.
+- DTAIDistance: https://github.com/wannesm/dtaidistance — DTW baseline reference. The current bounded, masked DTW implementation is project code, not vendored from this library.
+- MotionBERT: https://github.com/Walter0807/MotionBERT — future optional model, not installed or executed.
+
+## Local smoke-test assets
+
+`scripts/prepare_test_data.py` downloads `pose.jpg`, `portrait.jpg`, and `business-person.png` from https://storage.googleapis.com/mediapipe-assets/ . These are official MediaPipe test assets. Local generated videos repeat each still image for four seconds: they are clearly static pipeline fixtures, not real imitation performances and not an accuracy benchmark. Images/video are excluded from version control. Confirm asset-specific redistribution rights before including them in a public release; use consented team recordings for the course submission.
+
+## Live-mode API references
+
+- Browser MediaRecorder: https://developer.mozilla.org/en-US/docs/Web/API/MediaRecorder — recording API behavior and MIME type support.
+- FastAPI WebSockets: https://fastapi.tiangolo.com/advanced/websockets/ — native websocket/disconnection handling.
+- Live mode uses the same FrameExtractor/Tasks models as uploaded-video inference; no additional model, CDN assets or remote inference service is introduced.

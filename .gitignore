@@ -1,0 +1,53 @@
+# Python environments, bytecode and tooling caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Frontend dependencies, build and test outputs
+node_modules/
+/frontend/dist/
+.vite/
+*.tsbuildinfo
+test-results/
+playwright-report/
+
+# Local sessions, uploads, recordings, results and logs
+/runtime/
+*.log
+
+# Downloaded model weights; keep models/models_manifest.json
+/models/*.task
+/models/*.download
+
+# Downloaded/generated media; keep dataset documentation and manifests
+/test_data/public_sources/
+/test_data/**/*.mp4
+/test_data/**/*.webm
+/test_data/**/*.mov
+/test_data/**/*.avi
+/test_data/**/*.mkv
+/test_data/**/*.jpg
+/test_data/**/*.jpeg
+/test_data/**/*.png
+/test_data/**/*.y4m
+/test_data/**/*.zip
+/test_data/**/*.download
+
+# Local credentials and machine-specific files
+.env
+.env.*
+!.env.example
+!.env.*.example
+.DS_Store
+Thumbs.db
+.idea/
+*.swp
+*.swo
+*~

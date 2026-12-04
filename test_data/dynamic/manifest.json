@@ -1,0 +1,84 @@
+{
+  "checked_on": "2026-12-04",
+  "sources": {
+    "01-01-03-02-01-01-01.mp4": {
+      "sha256": "ebc8e90cfcb2e3ace9ea905f3a33eb85bf7276fb21e15e0150b5c54c5e269f04",
+      "bytes": 4664999
+    },
+    "01-01-03-02-01-02-01.mp4": {
+      "sha256": "d1bd583f6d0240f8cca6bbc9cb650d1ccaad38bc034810063a0cedc1953b8fb4",
+      "bytes": 4612112
+    },
+    "01-01-08-02-01-01-01.mp4": {
+      "sha256": "20c0a169b8ffb080f000e5731f5a618ba3edc47ae785c97143dbf9c34ba08817",
+      "bytes": 4364686
+    },
+    "01-01-08-02-01-02-01.mp4": {
+      "sha256": "a2823bd8b580a52442b6eb65becae2dec0180d4554a2c3fcf646ff24888f68bb",
+      "bytes": 4539174
+    },
+    "squats.mp4": {
+      "sha256": "ea9151e447b301985d5d65666551ef863b369a2e0f3a71ddd58abef2e722f96a",
+      "bytes": 508341
+    }
+  },
+  "files": [
+    {
+      "file": "body_attempt_faster.mp4",
+      "sha256": "b1450c7e5a7e45d05256a158ef307c4f23a622107a207c907acbfbbc690a6b0e",
+      "bytes": 293459,
+      "mode": "body",
+      "license": "Pexels License",
+      "derived_control": true
+    },
+    {
+      "file": "body_attempt_frozen.mp4",
+      "sha256": "d474a2bd875b6f90bfefb885f25fc6d3cf7c56cc8ab7a1e13a92204cad6ee19c",
+      "bytes": 45676,
+      "mode": "body",
+      "license": "Pexels License",
+      "derived_control": true
+    },
+    {
+      "file": "body_reference.mp4",
+      "sha256": "6a7d0c8f3bed3fdf3b68c40bf92ce89cbb99309faf2403de930c0f94bbbc772a",
+      "bytes": 444404,
+      "mode": "body",
+      "license": "Pexels License",
+      "derived_control": false
+    },
+    {
+      "file": "face_happy_reference.mp4",
+      "sha256": "f015b957e03a2c1ee5e92d0f1645ce83a7f676d6fdff8b4100f386451b248ea1",
+      "bytes": 293784,
+      "mode": "face",
+      "license": "CC-BY-NC-SA-4.0",
+      "derived_control": false
+    },
+    {
+      "file": "face_happy_repeat.mp4",
+      "sha256": "0f33fdf29d7ca65eb0493837bca9757988d9f601e06a38f2ad02c16408576bbb",
+      "bytes": 267273,
+      "mode": "face",
+      "license": "CC-BY-NC-SA-4.0",
+      "derived_control": false
+    },
+    {
+      "file": "face_surprise_reference.mp4",
+      "sha256": "6d3205bd12c8026bf83310e3a70596e009e2bcf965125c925c4061c7d4026b0c",
+      "bytes": 193503,
+      "mode": "face",
+      "license": "CC-BY-NC-SA-4.0",
+      "derived_control": false
+    },
+    {
+      "file": "face_surprise_repeat.mp4",
+      "sha256": "007b90304dae3b1e2d1385592c66ab5488f39a974fc157ef6cfb7464ecf12373",
+      "bytes": 219802,
+      "mode": "face",
+      "license": "CC-BY-NC-SA-4.0",
+      "derived_control": false
+    }
+  ],
+  "note": "Scores are algorithm outputs, not human-labelled ground truth. Source/license details in README.md."
+}
