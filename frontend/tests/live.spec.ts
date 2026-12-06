@@ -24,6 +24,10 @@ test("webcam challenge receives real scores then records and obtains final DTW r
     const errors: string[] = [];
     const scores: any[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
+    page.on("response", (r) => {
+      if (r.status() >= 400 && r.url().includes("/api/"))
+        console.log("API failure", r.status(), r.url());
+    });
     await page.addInitScript(() => {
       const original = navigator.mediaDevices.getUserMedia.bind(
         navigator.mediaDevices,
@@ -61,6 +65,16 @@ test("webcam challenge receives real scores then records and obtains final DTW r
       timeout: 30000,
     });
     await expect(page.getByTestId("live-expression")).toHaveText(/^\d+$/);
+    const stable = page.getByRole("checkbox", {
+      name: "稳定显示",
+      exact: true,
+    });
+    await expect(stable).toBeChecked();
+    await stable.uncheck();
+    await expect(
+      page.getByText(/原始显示，角度与系数保留原始值/),
+    ).toBeVisible();
+    await stable.check();
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
     await page.screenshot({
       path: "../runtime/screenshots/live-desktop.png",
@@ -70,6 +84,20 @@ test("webcam challenge receives real scores then records and obtains final DTW r
       timeout: 90000,
     });
     expect(scores.length).toBeGreaterThan(1);
+    expect(
+      scores.some(
+        (s) =>
+          s.visualization?.reference.face_points.length === 478 &&
+          s.visualization?.attempt.face_points.length === 478 &&
+          typeof s.visualization?.reference.timestamp === "number" &&
+          typeof s.visualization?.attempt.timestamp === "number",
+      ),
+    ).toBe(true);
+    await expect(
+      page
+        .getByRole("region", { name: "三维姿态与表情对比" })
+        .locator("canvas"),
+    ).toHaveCount(1);
     expect(
       scores.some(
         (s) => s.scores.body !== null && s.scores.expression !== null,

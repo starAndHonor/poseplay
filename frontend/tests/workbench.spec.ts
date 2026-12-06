@@ -21,6 +21,16 @@ test("upload real videos and display actual combined inference", async ({
   await expect(page.getByText("表情相似", { exact: true })).toBeVisible();
   await expect(page.getByText("节奏表现", { exact: true })).toBeVisible();
   await expect(page.locator("video[controls]")).toHaveCount(0);
+  await expect(
+    page.getByRole("region", { name: "三维姿态与表情对比" }).locator("canvas"),
+  ).toHaveCount(1);
+  await page.getByRole("button", { name: "面部点云", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "面部点云", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await page.getByLabel("视角", { exact: false }).selectOption("侧面");
+  await page.getByRole("checkbox", { name: "重叠对比" }).check();
+  await page.getByRole("button", { name: "上肢骨架", exact: true }).click();
   const accessibility = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa"])
     .analyze();

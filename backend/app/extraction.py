@@ -62,6 +62,7 @@ def extract_video(path: Path, mode: str, progress=lambda p: None):
         rotations = []
         face_valid = []
         image_poses = []
+        face_points = []
         with FrameExtractor(mode) as extractor:
             frame_no = 0
             next_t = 0.0
@@ -96,6 +97,7 @@ def extract_video(path: Path, mode: str, progress=lambda p: None):
                 image_poses.append(ip)
                 visibilities.append(vv)
                 faces.append(ff)
+                face_points.append(output["face_points"])
                 rotations.append(rr)
                 face_valid.append(good)
                 progress(min(t / duration, 1))
@@ -107,6 +109,7 @@ def extract_video(path: Path, mode: str, progress=lambda p: None):
             pose_image=np.array(image_poses),
             visibility=np.array(visibilities),
             face=np.array(faces),
+            face_points=np.array(face_points),
             rotations=np.array(rotations),
             face_valid=np.array(face_valid),
             metadata=dict(
@@ -197,6 +200,7 @@ class FrameExtractor:
                 vv = np.array(
                     [min(p.visibility, p.presence) for p in result.pose_landmarks[0]]
                 )
+        face_points = np.full((478, 3), np.nan)
         ff = np.full(len(FACE_NAMES), np.nan)
         rr = np.full((3, 3), np.nan)
         good = False
@@ -208,6 +212,8 @@ class FrameExtractor:
                 and result.facial_transformation_matrixes
             ):
                 lm = result.face_landmarks[0]
+                face_points = np.array([[p.x, p.y, p.z] for p in lm])
+                face_points[:, 1] *= frame.shape[0] / frame.shape[1]
                 xx = [p.x for p in lm]
                 yy = [p.y for p in lm]
                 good = (
@@ -228,6 +234,7 @@ class FrameExtractor:
             pose_image=ip,
             visibility=vv,
             face=ff,
+            face_points=face_points,
             rotations=rr,
             face_valid=good,
         )

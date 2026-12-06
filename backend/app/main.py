@@ -19,6 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from app.extraction import extract_video, VideoError, verify_models
 from app.scoring import compare_sequences, QualityError, VERSION
 from app.live import register_live_routes, normalize_recording
+from app.visualization import visual_sequence
 
 ROOT = Path(__file__).resolve().parents[2]
 MAX_UPLOAD = 100 * 1024 * 1024
@@ -154,6 +155,7 @@ def create_app(data_dir=None):
                 )
                 for role, seq in zip(("reference", "attempt"), sequences)
             }
+            result["visualization"] = {role: visual_sequence(seq, mirror and role == "attempt") for role, seq in zip(("reference", "attempt"), sequences)}
             result["elapsed_seconds"] = round(time.monotonic() - started, 2)
             _save(p / "result.json", result)
             update(

@@ -5,7 +5,15 @@
 - MediaPipe: https://github.com/google-ai-edge/mediapipe — Apache-2.0 code. We use the installed Tasks Python SDK; we did not train the body/face networks. Official integration patterns: https://github.com/google-ai-edge/mediapipe-samples .
 - Official model bundles: versioned Google-hosted `pose_landmarker_full/float16/1` and `face_landmarker/float16/1`; URLs and SHA-256 in `models/models_manifest.json`. Model card and distribution terms must be checked before redistributing a binary release. Current setup downloads resources for local use.
 - NumPy, OpenCV, FastAPI, Uvicorn, python-multipart, React, Vite, Lucide: installed as dependencies; their source licenses remain with their packages. Lock files identify exact versions.
+- Three.js 0.180.0: https://github.com/mrdoob/three.js — MIT. Used for local 3D landmark rendering and OrbitControls; installed via npm, with no CDN or external avatar assets.
 - FFmpeg: optional system executable used only to prepare test clips; it is not bundled. Redistribution terms depend on the actual FFmpeg build.
+
+## One Euro display filtering
+
+- Algorithm: Casiez, Roussel and Vogel, “1 € Filter: A Simple Speed-based Low-pass Filter for Noisy Input in Interactive Systems”, CHI 2012. https://gery.casiez.net/1euro/
+- Reference implementation: https://github.com/casiez/OneEuroFilter/blob/main/typescript/src/OneEuroFilter.ts — BSD-3-Clause, Copyright 2019 Inria, authors Alix Giguey and Gery Casiez. The reference notice is retained in [docs/licenses/OneEuroFilter-BSD-3-Clause.txt](docs/licenses/OneEuroFilter-BSD-3-Clause.txt).
+- `frontend/src/visualFilters.ts` reimplements the scalar algorithm and adds PosePlay-specific quality resets, normalized coordinate handling and quaternion smoothing. Filtering is for live 3D display only; the existing scoring inputs are unchanged.
+- MediaPipe Face Geometry coordinate conventions: https://chuoling.github.io/mediapipe/solutions/face_mesh.html#face-geometry-module . This is coordinate handling, not a new metric reconstruction model.
 
 ## Design references, no source copied
 

@@ -9,8 +9,11 @@ import {
   ScanFace,
 } from "lucide-react";
 
+import ThreeComparison, { type VisualFrame } from "./ThreeComparison";
+
 type Mode = "body" | "face" | "combined";
 type LiveScore = {
+  visualization?: { reference: VisualFrame; attempt: VisualFrame };
   scores: Record<string, number | null>;
   messages: string[];
   reference_time: number;
@@ -742,6 +745,14 @@ export default function LiveChallenge({
           <AlertCircle size={20} />
           <p>{error}</p>
         </div>
+      )}
+      {phase === "running" && (
+        <ThreeComparison
+          reference={score?.visualization?.reference}
+          attempt={score?.visualization?.attempt}
+          time={score?.reference_time}
+          live
+        />
       )}
       <div className="live-actions">
         {!camera ? (

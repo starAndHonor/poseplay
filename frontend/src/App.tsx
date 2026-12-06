@@ -23,10 +23,15 @@ import {
 } from "lucide-react";
 
 import LiveChallenge from "./LiveChallenge";
+import ThreeComparison, {
+  sampleVisual,
+  type VisualSequence,
+} from "./ThreeComparison";
 
 type Mode = "body" | "face" | "combined";
 type Point = number[] | null;
 type Result = {
+  visualization?: Record<string, VisualSequence>;
   scores: Record<string, number>;
   timeline: { reference_time: number; attempt_time: number; score: number }[];
   feedback: { time: number; message: string }[];
@@ -352,9 +357,7 @@ export default function App() {
     if (refVideo.current) refVideo.current.currentTime = t;
     if (userVideo.current) {
       const row = result?.timeline.reduce((best, v) =>
-        Math.abs(v.reference_time - t) < Math.abs(best.reference_time - t)
-          ? v
-          : best,
+        v.reference_time <= t ? v : best,
       );
       userVideo.current.currentTime = aligned && row ? row.attempt_time : t;
     }
@@ -682,6 +685,22 @@ export default function App() {
                     />
                     <span className="mono">{position.toFixed(1)} s</span>
                   </div>
+                  <ThreeComparison
+                    reference={sampleVisual(
+                      result.visualization?.reference,
+                      position,
+                    )}
+                    attempt={sampleVisual(
+                      result.visualization?.attempt,
+                      aligned
+                        ? (result.timeline.reduce(
+                            (best, v) =>
+                              v.reference_time <= position ? v : best,
+                            result.timeline[0],
+                          )?.attempt_time ?? position)
+                        : position,
+                    )}
+                  />
                   <div className="heatmap" aria-label="逐时段姿态相似度">
                     {result.timeline.map((v, i) => (
                       <button

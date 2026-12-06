@@ -25,7 +25,8 @@ from fastapi import (
     WebSocketDisconnect,
 )
 from app.extraction import FrameExtractor, VideoError, extract_video
-from app.scoring import LiveScorer, QualityError
+from app.scoring import LiveScorer, QualityError, FACE_NAMES
+from app.visualization import visual_frame, COORDINATES
 
 log = logging.getLogger("poseplay.live")
 
@@ -257,6 +258,9 @@ def register_live_routes(app, data, executor, slots, save, folder):
                 result.update(
                     type="score",
                     landmarks=points,
+                    visualization=dict(version=2, coordinates=COORDINATES, expression_names=FACE_NAMES,
+                        reference=visual_frame(reference, int(np.argmin(abs(reference["times"] - t)))),
+                        attempt=visual_frame(frame, mirror=job["mirror"], timestamp=t)),
                     inference_ms=round((time.monotonic() - begin) * 1000, 1),
                 )
                 await ws.send_json(result)

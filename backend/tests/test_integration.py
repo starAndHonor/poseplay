@@ -42,6 +42,12 @@ def test_real_upload_analysis_result_and_range(tmp_path, name, mode):
         result = c.get("/api/results/" + ident).json()
         assert result["scores"]["total"] > 95
         assert len(result["timeline"]) >= 30
+        visual = result["visualization"]["reference"]
+        assert len(visual["frames"]) == len(visual["times"])
+        if mode != "body":
+            assert any(len(f["face_points"]) == 478 for f in visual["frames"])
+        if mode != "face":
+            assert any(f["world"][11] is not None for f in visual["frames"])
         assert result["metadata"]["reference"]["model_hashes"]
         media = c.get(result["videos"]["reference"], headers={"Range": "bytes=0-99"})
         assert media.status_code == 206 and len(media.content) == 100
