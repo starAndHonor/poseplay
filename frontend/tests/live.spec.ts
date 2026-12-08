@@ -1,4 +1,5 @@
 import { test, expect, chromium } from "@playwright/test";
+import { captureThemes } from "./screenshot";
 import path from "node:path";
 const clip = path.resolve("..", "test_data", "business-person.mp4");
 const camera = path.resolve("..", "test_data", "camera.y4m");
@@ -19,7 +20,10 @@ async function fakeBrowser() {
 test("webcam challenge receives real scores then records and obtains final DTW result", async () => {
   const browser = await fakeBrowser();
   try {
-    const context = await browser.newContext({ permissions: ["camera"] });
+    const context = await browser.newContext({
+      permissions: ["camera"],
+      viewport: { width: 1440, height: 1000 },
+    });
     const page = await context.newPage();
     const errors: string[] = [];
     const scores: any[] = [];
@@ -46,10 +50,7 @@ test("webcam challenge receives real scores then records and obtains final DTW r
         } catch {}
       }),
     );
-    await page.goto("/");
-    await page
-      .getByRole("button", { name: "摄像头实时跟练", exact: true })
-      .click();
+    await page.goto("/#live");
     await page.getByLabel("上传实时参考视频").setInputFiles(clip);
     await expect(
       page.getByRole("button", { name: "开启摄像头", exact: true }),
@@ -70,9 +71,10 @@ test("webcam challenge receives real scores then records and obtains final DTW r
       exact: true,
     });
     await expect(stable).toBeChecked();
+    await captureThemes(page, "live", false);
     await stable.uncheck();
     await expect(
-      page.getByText(/原始显示，角度与系数保留原始值/),
+      page.getByText(/原始显示 · 角度与系数保留原始值/),
     ).toBeVisible();
     await stable.check();
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
@@ -144,10 +146,7 @@ test("permission denial and challenge abort give feedback and release camera", a
         return s;
       };
     });
-    await page.goto("/");
-    await page
-      .getByRole("button", { name: "摄像头实时跟练", exact: true })
-      .click();
+    await page.goto("/#live");
     await page.getByLabel("上传实时参考视频").setInputFiles(clip);
     await page.setViewportSize({ width: 390, height: 844 });
     expect(
@@ -182,8 +181,10 @@ test("permission denial and challenge abort give feedback and release camera", a
       ),
     ).toBe(true);
     await enable.click();
+    await page.getByRole("button", { name: "打开导航" }).click();
     await page
-      .getByRole("button", { name: "上传两段视频", exact: true })
+      .getByRole("dialog")
+      .getByRole("button", { name: "双视频分析", exact: true })
       .click();
     expect(
       await page.evaluate(() =>
@@ -220,10 +221,7 @@ test("pending camera opening is disabled and unmount stops acquired tracks", asy
         }
       };
     });
-    await page.goto("/");
-    await page
-      .getByRole("button", { name: "摄像头实时跟练", exact: true })
-      .click();
+    await page.goto("/#live");
     await page.getByLabel("上传实时参考视频").setInputFiles(clip);
     const enable = page.getByRole("button", {
       name: "开启摄像头",
@@ -235,9 +233,7 @@ test("pending camera opening is disabled and unmount stops acquired tracks", asy
       .poll(() => page.evaluate(() => (window as any).__previewPlayPending))
       .toBe(true);
     await expect(enable).toBeDisabled();
-    await page
-      .getByRole("button", { name: "上传两段视频", exact: true })
-      .click();
+    await page.getByRole("button", { name: "双视频分析", exact: true }).click();
     await page.waitForTimeout(1700);
     expect(
       await page.evaluate(() =>

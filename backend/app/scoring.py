@@ -17,6 +17,8 @@ FACE_NAMES = [
 JOINTS = [11, 12, 13, 14, 15, 16]
 BONES = [(11, 13), (13, 15), (12, 14), (14, 16), (11, 12)]
 ANGLES = [(11, 13, 15), (12, 14, 16), (12, 11, 13), (11, 12, 14)]
+BODY_FRAMING = "请让双肩、双肘和双腕全程清晰入镜。"
+FACE_FRAMING = "请面向镜头，让脸部全程清晰入镜。"
 
 
 class QualityError(ValueError):
@@ -75,12 +77,20 @@ def dtw_path(cost):
     return path[::-1]
 
 
-def _quality(valid, times, label):
+def _quality(valid, times, label, framing):
     valid = np.asarray(valid, dtype=bool)
     coverage = float(valid.mean())
-    if coverage < 0.8 or not valid[0] or not valid[-1]:
+    if coverage < 0.8:
         raise QualityError(
-            f"{label}有效覆盖率 {coverage:.0%}，需要至少 80% 且首尾清晰，请重新拍摄或裁剪。"
+            f"{label}有效覆盖率 {coverage:.0%}，需要至少 80%。{framing}"
+        )
+    missing_edges = "和".join(
+        edge for edge, ok in (("开头", valid[0]), ("结尾", valid[-1])) if not ok
+    )
+    if missing_edges:
+        raise QualityError(
+            f"{label}在{missing_edges}检测不完整（有效覆盖率 {coverage:.0%}）。"
+            f"可裁掉这部分后重试，裁剪后需保留至少 3 秒。{framing}"
         )
     longest = run = 0
     for ok in valid:
@@ -88,7 +98,7 @@ def _quality(valid, times, label):
         longest = max(run, longest)
     step = float(np.median(np.diff(times)))
     if longest * step > 0.20001:
-        raise QualityError(f"{label}连续遮挡超过 0.2 秒，请重新拍摄。")
+        raise QualityError(f"{label}连续检测不到超过 0.2 秒。{framing}")
     return coverage
 
 
@@ -103,19 +113,19 @@ def _fill(values, valid):
     return out
 
 
-def _body(s):
+def _body(s, label, framing=BODY_FRAMING):
     p = np.asarray(s["pose"])
     v = np.asarray(s["visibility"])
     valid = np.isfinite(p[:, JOINTS]).all(axis=(1, 2)) & (v[:, JOINTS] >= 0.5).all(
         axis=1
     )
-    coverage = _quality(valid, s["times"], "人体")
+    coverage = _quality(valid, s["times"], f"{label}的上半身", framing)
     p = np.array(p, copy=True)
     p[:, JOINTS] = _fill(p[:, JOINTS], valid)
     center = (p[:, 11] + p[:, 12]) / 2
     scale = np.median(np.linalg.norm(p[:, 11] - p[:, 12], axis=1))
     if scale < 1e-5:
-        raise QualityError("人体骨架退化，请确保上半身完整入镜。")
+        raise QualityError(f"{label}的上半身骨架无法判断。{framing}")
     p = (p - center[:, None]) / scale
     directions = []
     angles = []
@@ -123,7 +133,7 @@ def _body(s):
         u = p[:, b] - p[:, a]
         norm = np.linalg.norm(u, axis=1)
         if np.any(norm < 1e-6):
-            raise QualityError("肢体关键点重合，无法可靠评分。")
+            raise QualityError(f"{label}的肢体关键点重合，无法可靠评分。{framing}")
         directions.append(u / norm[:, None])
     for a, b, c in ANGLES:
         u = p[:, a] - p[:, b]
@@ -193,7 +203,11 @@ def compare_sequences(reference, attempt, mode, mirror=False):
     completion = {}
     quality = {}
     if mode in ("body", "combined"):
-        rb, ab = _body(r), _body(a)
+        framing = BODY_FRAMING
+        if mode == "combined":
+            framing += "如果只练表情，可以切换到「表情挑战」。"
+        rb = _body(r, "参考视频", framing)
+        ab = _body(a, "模仿视频", framing)
         angle = _pair_error(rb["angles"], ab["angles"], np.pi / 4).mean(2)
         direction = _pair_error(
             rb["directions"], ab["directions"], np.pi / 3, True
@@ -221,8 +235,8 @@ def compare_sequences(reference, attempt, mode, mirror=False):
         rv = np.asarray(r["face_valid"])
         av = np.asarray(a["face_valid"])
         quality["face"] = {
-            "reference": _quality(rv, r["times"], "参考面部"),
-            "attempt": _quality(av, a["times"], "玩家面部"),
+            "reference": _quality(rv, r["times"], "参考视频的面部", FACE_FRAMING),
+            "attempt": _quality(av, a["times"], "模仿视频的面部", FACE_FRAMING),
         }
         rf, af = _fill(r["face"], rv), _fill(a["face"], av)
         active = np.ptp(rf, axis=0) > 0.12
@@ -329,7 +343,7 @@ class LiveScorer:
         self.reference = reference
         self.mode = mode
         self.mirror = mirror
-        self.body = _body(reference) if mode in ("body", "combined") else None
+        self.body = _body(reference, "参考视频") if mode in ("body", "combined") else None
         self.active = None
         if mode in ("face", "combined"):
             face = _fill(reference["face"], reference["face_valid"])
@@ -356,7 +370,7 @@ class LiveScorer:
             try:
                 if not self.body["valid"][index]:
                     raise QualityError("参考当前帧不可用。")
-                b = _body(attempt)
+                b = _body(attempt, "摄像头画面")
                 r = self.body
                 angle = _pair_error(
                     r["angles"][index : index + 1], b["angles"][:1], np.pi / 4
@@ -381,7 +395,7 @@ class LiveScorer:
                 )
             except QualityError:
                 scores["body"] = None
-                messages.append("请让双肩、肘和手腕清晰入镜。")
+                messages.append(BODY_FRAMING)
         if self.active is not None:
             if (
                 not bool(frame["face_valid"])

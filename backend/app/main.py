@@ -30,6 +30,15 @@ log = logging.getLogger("poseplay")
 def _save(path, value):
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(value, ensure_ascii=False, allow_nan=False))
+    # Windows can reject an atomic replace while a status request reads the file.
+    for delay in (0.01, 0.02, 0.04, 0.08):
+        try:
+            tmp.replace(path)
+            return
+        except PermissionError as exc:
+            if getattr(exc, "winerror", None) not in (5, 32):
+                raise
+            time.sleep(delay)
     tmp.replace(path)
 
 

@@ -4,14 +4,16 @@ import {
   Play,
   Square,
   Upload,
-  AlertCircle,
+  Film,
+  Radio,
   Activity,
   ScanFace,
 } from "lucide-react";
 
 import ThreeComparison, { type VisualFrame } from "./ThreeComparison";
 
-type Mode = "body" | "face" | "combined";
+import { modes, type Mode } from "./analysis/types";
+import { Button, Notice } from "./ui/Primitives";
 type LiveScore = {
   visualization?: { reference: VisualFrame; attempt: VisualFrame };
   scores: Record<string, number | null>;
@@ -234,7 +236,7 @@ export default function LiveChallenge({
     canvas.height = video.videoHeight || 480;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     if (!score) return;
-    ctx.strokeStyle = "#bfdb67";
+    ctx.strokeStyle = "#ff9c60";
     ctx.lineWidth = 3;
     for (const [a, b] of [
       [11, 13],
@@ -518,234 +520,336 @@ export default function LiveChallenge({
   }
   const display = (key: string) =>
     score?.scores[key] == null ? "—" : score.scores[key]!.toFixed(0);
+  const status =
+    phase === "connecting"
+      ? "正在初始化实时模型"
+      : phase === "countdown"
+        ? "准备开始"
+        : phase === "running"
+          ? "正在跟练"
+          : phase === "finishing"
+            ? "正在提交最终评分"
+            : cameraPending
+              ? "正在请求摄像头权限"
+              : camera
+                ? "摄像头已就绪"
+                : refJob
+                  ? "参考已就绪，请开启摄像头"
+                  : preparing
+                    ? "正在分析参考视频"
+                    : "等待参考视频";
+  const referenceInput = "live-reference-file";
   return (
-    <section
-      className={"live-workbench " + (phase === "running" ? "is-running" : "")}
-      aria-label="摄像头实时挑战"
-    >
-      <div className="live-setup">
-        <div>
-          <h2>摄像头跟练</h2>
-          <p>先分析参考视频，再开启摄像头。完整跟练后自动计算最终评分。</p>
-        </div>
-        <div className="live-options">
-          <label>
-            分析模式
-            <select
-              aria-label="实时分析模式"
-              disabled={active}
-              value={mode}
-              onChange={(e) => onMode(e.target.value as Mode)}
-            >
-              <option value="combined">动作 + 表情</option>
-              <option value="body">动作挑战</option>
-              <option value="face">表情挑战</option>
-            </select>
-          </label>
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={mirror}
-              disabled={active}
-              onChange={(e) => onMirror(e.target.checked)}
-            />
-            镜像跟练（左右互换评分）
-          </label>
-        </div>
-      </div>
-      <div className="video-grid">
-        <article className="video-panel">
-          <div className="panel-head">
-            <span>
-              <i style={{ background: "#6b8fda" }} />
-              参考视频
-            </span>
-            <span className="mono">REFERENCE</span>
-          </div>
-          <div className="viewport">
-            {reference ? (
-              <video
-                ref={refVideo}
-                src={refJob ? `/api/media/${refJob.id}/reference` : localUrl}
-                preload="auto"
-                playsInline
-                muted
-                controls={false}
-                onEnded={finish}
-                onError={() => {
-                  if (active) abort("参考视频无法播放，请转换为 H.264 MP4。");
-                }}
-              />
-            ) : (
-              <div className="empty-video">
-                <Upload size={28} />
-                <strong>上传要模仿的视频</strong>
-                <span>3–15 秒，固定正面机位</span>
-              </div>
-            )}
-            {countdown > 0 && (
-              <div className="countdown" role="status">
-                {countdown}
-              </div>
-            )}
-          </div>
-          <div className="file-row">
-            <div>
-              <strong>{reference?.name || "尚未选择参考视频"}</strong>
-              <span>
-                {preparing
-                  ? `分析参考中 ${Math.round(progress * 100)}%`
-                  : refJob
-                    ? "参考已准备就绪"
-                    : "先上传参考视频"}
+    <section className="live-workbench" aria-label="摄像头实时挑战">
+      <div className="live-layout">
+        <section className="live-media">
+          <div className="section-title">
+            <h2>摄像头跟练</h2>
+            {phase === "running" && (
+              <span className="badge badge-danger">
+                <i className="recording-dot" />
+                录制中
               </span>
+            )}
+          </div>
+          <div className="video-grid">
+            <article className="video-panel">
+              <div className="panel-head">
+                <span>
+                  <i className="role-dot reference" />
+                  参考视频
+                </span>
+                <Film size={16} />
+              </div>
+              <div
+                className={"viewport " + (reference ? "has-video" : "")}
+                onDragOver={(event) => {
+                  event.preventDefault();
+                  event.dataTransfer.dropEffect = active ? "none" : "copy";
+                }}
+                onDrop={(event) => {
+                  event.preventDefault();
+                  if (!active && event.dataTransfer.files[0])
+                    onReference(event.dataTransfer.files[0]);
+                }}
+              >
+                {reference ? (
+                  <video
+                    ref={refVideo}
+                    src={
+                      refJob
+                        ? "/api/media/" + refJob.id + "/reference"
+                        : localUrl
+                    }
+                    preload="auto"
+                    playsInline
+                    muted
+                    controls={false}
+                    onEnded={finish}
+                    onError={() => {
+                      if (active)
+                        abort("参考视频无法播放，请转换为 H.264 MP4。");
+                    }}
+                  />
+                ) : (
+                  <label
+                    className="empty-video upload-preview"
+                    htmlFor={referenceInput}
+                  >
+                    <span className="upload-symbol">
+                      <Upload size={22} />
+                    </span>
+                    <strong>拖入参考视频</strong>
+                    <span>或点击选择文件</span>
+                    <small>3–15 秒 · 固定正面机位</small>
+                  </label>
+                )}
+                {countdown > 0 && (
+                  <div className="countdown" role="status">
+                    <strong key={countdown}>{countdown}</strong>
+                    <span>准备开始</span>
+                  </div>
+                )}
+              </div>
+              <div className="file-row">
+                <div>
+                  <strong title={reference?.name}>
+                    {reference?.name || "尚未选择参考视频"}
+                  </strong>
+                  <span>
+                    {preparing
+                      ? "分析参考中 " + Math.round(progress * 100) + "%"
+                      : refJob
+                        ? "参考已准备就绪"
+                        : "最多 100 MB"}
+                  </span>
+                </div>
+                <label className="file-button">
+                  <input
+                    id={referenceInput}
+                    aria-label="上传实时参考视频"
+                    type="file"
+                    accept="video/*"
+                    disabled={active}
+                    onClick={(event) => {
+                      event.currentTarget.value = "";
+                    }}
+                    onChange={(event) => {
+                      const selected = event.target.files?.[0];
+                      if (selected) onReference(selected);
+                    }}
+                  />
+                  {reference ? "更换视频" : "选择视频"}
+                </label>
+              </div>
+              {preparing && (
+                <progress
+                  className="reference-progress"
+                  aria-label="参考视频分析进度"
+                  max={1}
+                  value={progress}
+                />
+              )}
+            </article>
+            <article className="video-panel">
+              <div className="panel-head">
+                <span>
+                  <i className="role-dot attempt" />
+                  摄像头画面
+                </span>
+                <span className="camera-state">
+                  {phase === "running"
+                    ? "录制中"
+                    : camera
+                      ? "预览已开启"
+                      : "未开启"}
+                </span>
+              </div>
+              <div
+                className={
+                  "viewport camera-viewport " + (camera ? "has-video" : "")
+                }
+              >
+                <video
+                  ref={camVideo}
+                  muted
+                  playsInline
+                  autoPlay
+                  className="camera-mirrored"
+                  aria-label="摄像头预览"
+                />
+                <canvas
+                  ref={overlay}
+                  className="camera-mirrored"
+                  aria-hidden="true"
+                />
+                {!camera && (
+                  <div className="empty-video camera-placeholder">
+                    <span className="upload-symbol">
+                      <Camera size={22} />
+                    </span>
+                    <strong>等待开启摄像头</strong>
+                    <span>只采集画面，无需麦克风</span>
+                  </div>
+                )}
+              </div>
+              <div className="file-row camera-footer">
+                <span>
+                  {camera
+                    ? "预览已镜像，评分使用原始画面"
+                    : "需要浏览器摄像头权限"}
+                </span>
+                {camera && !active && (
+                  <Button
+                    variant="ghost"
+                    onClick={() => abort("摄像头已关闭。")}
+                  >
+                    关闭摄像头
+                  </Button>
+                )}
+              </div>
+            </article>
+          </div>
+          <div className="surface live-controls">
+            {refJob && (
+              <div className="live-transport">
+                <progress
+                  aria-label="跟练进度"
+                  max={refJob.duration}
+                  value={elapsed}
+                />
+                <span className="mono">
+                  {elapsed.toFixed(1)} / {refJob.duration.toFixed(1)} 秒
+                </span>
+              </div>
+            )}
+            <div className="live-actions">
+              <span>
+                {phase === "running"
+                  ? "参考播完后自动提交录制。"
+                  : "完成录制后，计算整段视频的最终成绩。"}
+              </span>
+              {!camera ? (
+                <Button
+                  variant="primary"
+                  disabled={!refJob || preparing || active || cameraPending}
+                  onClick={enableCamera}
+                >
+                  <Camera size={17} />
+                  开启摄像头
+                </Button>
+              ) : !active ? (
+                <Button variant="primary" onClick={start}>
+                  <Play size={17} />
+                  开始实时跟练
+                </Button>
+              ) : (
+                <Button
+                  disabled={phase === "finishing"}
+                  onClick={() => abort()}
+                >
+                  <Square size={16} />
+                  中止挑战
+                </Button>
+              )}
             </div>
-            <label className="file-button">
-              <input
-                aria-label="上传实时参考视频"
-                type="file"
-                accept="video/*"
-                disabled={active}
-                onChange={(e) => onReference(e.target.files?.[0] || null)}
+          </div>
+          {error && <Notice>{error}</Notice>}
+        </section>
+        <aside className="surface live-dashboard">
+          <div className="section-head">
+            <div>
+              <h2>实时评分</h2>
+              <p>按当前参考帧计算</p>
+            </div>
+            <Radio size={19} />
+          </div>
+          <div className="live-overall">
+            <span>即时相似度</span>
+            <div className="score-number mono" data-testid="live-total">
+              {display("total")}
+              <small> / 100</small>
+            </div>
+            {score?.scores.total != null && (
+              <meter
+                min={0}
+                max={100}
+                value={score.scores.total}
+                aria-label="即时相似度"
               />
-              {reference ? "更换视频" : "选择视频"}
+            )}
+            <small className="live-score-note">即时分不含节奏与完成度</small>
+          </div>
+          <div className="live-metrics">
+            <div>
+              <span>
+                <Activity size={16} />
+                动作评分
+              </span>
+              <strong className="mono" data-testid="live-body">
+                {mode === "face" ? "不适用" : display("body")}
+              </strong>
+            </div>
+            <div>
+              <span>
+                <ScanFace size={16} />
+                表情评分
+              </span>
+              <strong className="mono" data-testid="live-expression">
+                {mode === "body" ? "不适用" : display("expression")}
+              </strong>
+            </div>
+          </div>
+          <div
+            className="live-status"
+            role="status"
+            aria-live={phase === "running" ? "off" : "polite"}
+          >
+            <strong>
+              <i className={"status-dot " + (camera ? "ok" : "")} />
+              {status}
+            </strong>
+            <span>
+              {score
+                ? score.messages.join(" ") || "当前评分所需的关键点已检测到。"
+                : mode === "face"
+                  ? "请面向镜头并保持面部清晰。"
+                  : "请让双肩、双肘和双腕清晰入镜。"}
+            </span>
+            {score && (
+              <small className="mono">
+                已更新 {samples} 次 · 最近推理 {score.inference_ms} ms
+              </small>
+            )}
+          </div>
+          <div className="live-options">
+            <label>
+              分析模式
+              <select
+                aria-label="实时分析模式"
+                disabled={active}
+                value={mode}
+                onChange={(event) => onMode(event.target.value as Mode)}
+              >
+                {modes.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={mirror}
+                disabled={active}
+                onChange={(event) => onMirror(event.target.checked)}
+              />
+              镜像跟练
             </label>
           </div>
-        </article>
-        <article className="video-panel">
-          <div className="panel-head">
-            <span>
-              <i style={{ background: "#bfdb67" }} />
-              摄像头画面
-            </span>
-            <span
-              className={
-                "camera-state " + (phase === "running" ? "recording" : "")
-              }
-            >
-              {phase === "running"
-                ? "录制中"
-                : camera
-                  ? "预览已开启"
-                  : "未开启"}
-            </span>
-          </div>
-          <div className="viewport camera-viewport">
-            <video
-              ref={camVideo}
-              muted
-              playsInline
-              autoPlay
-              className="camera-mirrored"
-              aria-label="摄像头预览"
-            />
-            <canvas
-              ref={overlay}
-              className="camera-mirrored"
-              aria-hidden="true"
-            />
-            {phase === "running" && score?.scores.total != null && (
-              <div className="camera-score-overlay">
-                <strong>{score.scores.total.toFixed(0)}</strong>即时相似度
-              </div>
-            )}
-            {!camera && (
-              <div className="empty-video camera-placeholder">
-                <Camera size={28} />
-                <strong>等待开启摄像头</strong>
-                <span>只采集画面，不录制麦克风</span>
-              </div>
-            )}
-          </div>
-          <div className="file-row">
-            <span>
-              {camera
-                ? "预览已镜像，实际评分使用原始画面"
-                : "请允许浏览器访问摄像头"}
-            </span>
-            {camera && !active ? (
-              <button
-                className="secondary-button camera-close"
-                onClick={() => abort("摄像头已关闭。")}
-              >
-                关闭摄像头
-              </button>
-            ) : null}
-          </div>
-        </article>
+        </aside>
       </div>
-      {refJob && (
-        <progress
-          className="live-progress"
-          aria-label="跟练进度"
-          max={refJob.duration}
-          value={elapsed}
-        />
-      )}
-      <div className="live-dashboard">
-        <div className="live-score">
-          <span>即时相似度</span>
-          <strong data-testid="live-total">
-            {display("total")}
-            <small>/100</small>
-          </strong>
-          <span>预估分 · 不含最终节奏与完成度</span>
-        </div>
-        <div className="live-score">
-          <span>
-            <Activity size={16} />
-            动作评分
-          </span>
-          <strong data-testid="live-body">
-            {mode === "face" ? "不适用" : display("body")}
-          </strong>
-        </div>
-        <div className="live-score">
-          <span>
-            <ScanFace size={16} />
-            表情评分
-          </span>
-          <strong data-testid="live-expression">
-            {mode === "body" ? "不适用" : display("expression")}
-          </strong>
-        </div>
-        <div
-          className="live-status"
-          role="status"
-          aria-live={phase === "running" ? "off" : "polite"}
-        >
-          <strong>
-            {phase === "connecting"
-              ? "正在初始化实时模型…"
-              : phase === "countdown"
-                ? "准备开始"
-                : phase === "running"
-                  ? `跟练中 ${elapsed.toFixed(1)} / ${refJob?.duration.toFixed(1)} 秒`
-                  : phase === "finishing"
-                    ? "录制完成，正在提交最终评分…"
-                    : camera
-                      ? "摄像头已就绪，可以开始"
-                      : refJob
-                        ? "参考已准备，请开启摄像头"
-                        : preparing
-                          ? "正在分析参考视频…"
-                          : "请选择参考视频"}
-          </strong>
-          <span>
-            {score?.messages.join(" ") || "请让双肩、肘、手腕和面部清晰入镜。"}
-          </span>
-          <small>
-            已更新 {samples} 次
-            {score ? ` · 最近推理 ${score.inference_ms} ms` : ""}
-          </small>
-        </div>
-      </div>
-      {error && (
-        <div className="error" role="alert">
-          <AlertCircle size={20} />
-          <p>{error}</p>
-        </div>
-      )}
       {phase === "running" && (
         <ThreeComparison
           reference={score?.visualization?.reference}
@@ -754,33 +858,6 @@ export default function LiveChallenge({
           live
         />
       )}
-      <div className="live-actions">
-        {!camera ? (
-          <button
-            className="primary-button"
-            disabled={!refJob || preparing || active || cameraPending}
-            onClick={enableCamera}
-          >
-            <Camera size={18} />
-            开启摄像头
-          </button>
-        ) : !active ? (
-          <button className="primary-button" onClick={start}>
-            <Play size={18} />
-            开始实时跟练
-          </button>
-        ) : (
-          <button
-            className="secondary-button"
-            disabled={phase === "finishing"}
-            onClick={() => abort()}
-          >
-            <Square size={16} />
-            中止挑战
-          </button>
-        )}
-        <span>参考播放结束后自动提交录制视频；提前中止不会生成最终成绩。</span>
-      </div>
     </section>
   );
 }

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Box, Maximize2, Minimize2, RotateCcw, ScanFace } from "lucide-react";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import {
@@ -6,6 +7,7 @@ import {
   prepareVisualFrame,
   type VisualFrame,
 } from "./visualFilters";
+import { Button } from "./ui/Primitives";
 export type { VisualFrame } from "./visualFilters";
 export type VisualSequence = {
   version: number;
@@ -22,7 +24,6 @@ export function sampleVisual(
   while (i + 1 < sequence.times.length && sequence.times[i + 1] <= time) i++;
   return sequence.frames[i];
 }
-const colors = ["#087f72", "#d66a23"];
 const bones = [
   [11, 12],
   [11, 13],
@@ -85,6 +86,7 @@ export default function ThreeComparison({
     [error, setError] = useState(false),
     [view, setView] = useState("斜视");
   const [smoothing, setSmoothing] = useState(true);
+  const [expanded, setExpanded] = useState(false);
   const filters = useRef([new LiveVisualFilter(), new LiveVisualFilter()]);
   const displayed = useRef([
     prepareVisualFrame(reference),
@@ -112,7 +114,30 @@ export default function ThreeComparison({
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     host.current.appendChild(renderer.domElement);
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color("#f4f7f3");
+    const canvasHost = host.current;
+    const palette = () => {
+      const css = getComputedStyle(canvasHost);
+      return [
+        "--stage-bg",
+        "--stage-axis",
+        "--stage-grid",
+        "--reference",
+        "--attempt",
+      ].map((token) => css.getPropertyValue(token).trim());
+    };
+    const [background, gridAxis, gridLine, referenceColor, attemptColor] =
+      palette();
+    function axisPalette(): [THREE.Color, THREE.Color, THREE.Color] {
+      const css = getComputedStyle(canvasHost);
+      return [
+        new THREE.Color(css.getPropertyValue("--axis-x").trim()),
+        new THREE.Color(css.getPropertyValue("--axis-y").trim()),
+        new THREE.Color(css.getPropertyValue("--axis-z").trim()),
+      ];
+    }
+    let axisColors = axisPalette();
+    const colors = [referenceColor, attemptColor];
+    scene.background = new THREE.Color(background);
     const cam = new THREE.PerspectiveCamera(38, 1, 0.01, 100);
     camera.current = cam;
     const controls = new OrbitControls(cam, renderer.domElement);
@@ -120,10 +145,11 @@ export default function ThreeComparison({
     controls.minDistance = 2;
     controls.maxDistance = 14;
     controls.target.set(0, -0.4, 0);
-    const grid = new THREE.GridHelper(10, 20, 0xa4b5aa, 0xdce3dc);
+    let grid = new THREE.GridHelper(10, 20, gridAxis, gridLine);
     grid.position.y = -2;
     scene.add(grid);
     const axes = new THREE.AxesHelper(0.65);
+    axes.setColors(...axisColors);
     axes.position.set(-2.6, -1.9, 0);
     scene.add(axes);
     const group = new THREE.Group();
@@ -178,6 +204,7 @@ export default function ThreeComparison({
           });
           if (prepared.rotation) {
             const headAxes = new THREE.AxesHelper(0.35);
+            headAxes.setColors(...axisColors);
             const r = prepared.rotation;
             headAxes.setRotationFromMatrix(
               new THREE.Matrix4().set(
@@ -208,22 +235,43 @@ export default function ThreeComparison({
     };
     render.current = draw;
     const resize = () => {
-      if (!host.current) return;
-      const w = host.current.clientWidth;
-      renderer.setSize(w, 360);
-      cam.aspect = w / 360;
+      const { clientWidth: w, clientHeight: h } = canvasHost;
+      if (!w || !h) return;
+      renderer.setSize(w, h, false);
+      cam.aspect = w / h;
       cam.zoom = Math.min(1, w / 600);
       cam.updateProjectionMatrix();
       draw();
     };
     controls.addEventListener("change", () => renderer.render(scene, cam));
     const observer = new ResizeObserver(resize);
-    observer.observe(host.current);
+    observer.observe(canvasHost);
+    const themeObserver = new MutationObserver(() => {
+      const [background, axisColor, lineColor, referenceColor, attemptColor] =
+        palette();
+      scene.background = new THREE.Color(background);
+      colors[0] = referenceColor;
+      colors[1] = attemptColor;
+      axisColors = axisPalette();
+      axes.setColors(...axisColors);
+      scene.remove(grid);
+      grid.geometry.dispose();
+      (grid.material as THREE.Material).dispose();
+      grid = new THREE.GridHelper(10, 20, axisColor, lineColor);
+      grid.position.y = -2;
+      scene.add(grid);
+      draw();
+    });
+    themeObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-theme"],
+    });
     cam.position.set(2, 1, 5);
     controls.update();
     resize();
     return () => {
       observer.disconnect();
+      themeObserver.disconnect();
       controls.dispose();
       dispose(group);
       grid.geometry.dispose();
@@ -259,44 +307,74 @@ export default function ThreeComparison({
     render.current();
   }, [view]);
   return (
-    <section className="three-comparison" aria-label="三维姿态与表情对比">
+    <section
+      className="surface three-comparison"
+      aria-label="三维姿态与表情对比"
+      data-expanded={expanded}
+    >
+      <div className="section-head three-heading">
+        <div>
+          <h2>三维对比</h2>
+          <p>
+            {live
+              ? smoothing
+                ? "与实时检测同步 · 稳定显示已开启"
+                : "原始显示 · 角度与系数保留原始值"
+              : "与视频回放同步 · 单目关键点估计"}
+          </p>
+        </div>
+        {!error && (
+          <Button
+            aria-pressed={expanded}
+            onClick={() => setExpanded(!expanded)}
+          >
+            {expanded ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+            {expanded ? "还原舞台" : "扩大舞台"}
+          </Button>
+        )}
+      </div>
       <div className="three-toolbar">
-        <strong>3D 对比舞台</strong>
-        <div role="group" aria-label="三维展示内容">
+        <div className="segmented" role="group" aria-label="三维展示内容">
           <button aria-pressed={!face} onClick={() => setFace(false)}>
+            <Box size={15} />
             上肢骨架
           </button>
           <button aria-pressed={face} onClick={() => setFace(true)}>
+            <ScanFace size={15} />
             面部点云
           </button>
         </div>
-        <label>
+        <label className="check">
           <input
             type="checkbox"
             checked={overlap}
-            onChange={(e) => setOverlap(e.target.checked)}
+            onChange={(event) => setOverlap(event.target.checked)}
           />
           重叠对比
         </label>
         {live && (
-          <label>
+          <label className="check">
             <input
               type="checkbox"
               checked={smoothing}
-              onChange={(e) => setSmoothing(e.target.checked)}
+              onChange={(event) => setSmoothing(event.target.checked)}
             />
             稳定显示
           </label>
         )}
-        <label>
-          视角{" "}
-          <select value={view} onChange={(e) => setView(e.target.value)}>
-            {["正面", "侧面", "斜视"].map((v) => (
-              <option key={v}>{v}</option>
+        <label className="three-view">
+          视角
+          <select
+            value={view}
+            onChange={(event) => setView(event.target.value)}
+          >
+            {["正面", "侧面", "斜视"].map((option) => (
+              <option key={option}>{option}</option>
             ))}
           </select>
         </label>
-        <button
+        <Button
+          variant="ghost"
           onClick={() => {
             setView("斜视");
             const c = camera.current;
@@ -307,72 +385,108 @@ export default function ThreeComparison({
             }
           }}
         >
+          <RotateCcw size={15} />
           复位
-        </button>
+        </Button>
       </div>
-      <p className="three-legend">
-        <span>● 参考（青绿）</span>
-        <span>● 玩家（橙色）</span>拖动旋转 · 滚轮缩放 · 坐标轴：X 红 / Y 绿 / Z
-        蓝
-      </p>
-      {error ? (
-        <p role="status">
-          当前设备不支持 WebGL，请使用原有二维视频与骨架回放。
+      {!error && <div className="three-canvas" ref={host} />}
+      {error && (
+        <p className="three-fallback" role="status">
+          当前设备不支持 WebGL，仍可使用二维视频和骨架回放。
         </p>
-      ) : (
-        <div className="three-canvas" ref={host} />
       )}
       {!reference && !attempt && (
-        <p>此记录没有三维数据，请重新分析。原有视频回放仍可使用。</p>
+        <p className="three-fallback">
+          {live
+            ? "等待实时姿态数据。"
+            : "此记录没有三维数据，可以重新分析或使用视频回放。"}
+        </p>
       )}
-      <p className="three-note">
-        {face
-          ? "面部相对深度独立归一化；不与人体坐标直接拼接。"
-          : "显示肩、肘、腕评分关节；缺失点不绘制。头部小坐标轴表示旋转。"}{" "}
-        {live
-          ? `实时暂定比较 · ${smoothing ? "稳定显示已开启" : "原始显示"}，角度与系数保留原始值`
-          : "与视频同步回放"}{" "}
-        · 单目估计，非实测深度。
-      </p>
+      <div className="three-legend">
+        <span>
+          <i className="role-dot reference" />
+          参考
+        </span>
+        <span>
+          <i className="role-dot attempt" />
+          模仿
+        </span>
+        <small>拖动旋转 · 滚轮缩放 · X 红 / Y 绿 / Z 蓝</small>
+      </div>
       {!face && (
         <div className="three-angles">
           {[
             [11, 13, 15],
             [12, 14, 16],
           ].map((ids, i) => {
-            const a = elbow(reference, ids),
-              b = elbow(attempt, ids);
+            const a = elbow(reference, ids);
+            const b = elbow(attempt, ids);
             return (
-              <span key={i}>
-                {i === 0 ? "左肘" : "右肘"}：参考{" "}
-                {a == null ? "—" : a.toFixed(0) + "°"} / 玩家{" "}
-                {b == null ? "—" : b.toFixed(0) + "°"} · 差{" "}
-                {a == null || b == null
-                  ? "—"
-                  : Math.abs(a - b).toFixed(0) + "°"}
-              </span>
+              <div key={i}>
+                <strong>{i === 0 ? "左肘夹角" : "右肘夹角"}</strong>
+                <span className="mono">
+                  参考 {a == null ? "—" : a.toFixed(0) + "°"} / 模仿{" "}
+                  {b == null ? "—" : b.toFixed(0) + "°"}
+                  {" · 差 "}
+                  {a == null || b == null
+                    ? "—"
+                    : Math.abs(a - b).toFixed(0) + "°"}
+                </span>
+              </div>
             );
           })}
         </div>
       )}
-      <div className="expression-grid">
-        {names.map((name, i) => (
-          <div key={name}>
-            <strong>{name}</strong>
-            {[reference, attempt].map((f, j) => (
-              <label key={j}>
-                {j === 0 ? "参考" : "玩家"}
-                <meter min={0} max={1} value={f?.expressions[i] ?? 0} />
-                <span>
-                  {f?.expressions[i] == null
-                    ? "—"
-                    : f.expressions[i]!.toFixed(2)}
-                </span>
-              </label>
-            ))}
-          </div>
-        ))}
+      <div className="expression-section">
+        <h3>表情系数对比</h3>
+        <div className="expression-grid">
+          {names.map((name, i) => (
+            <div key={name}>
+              <strong>{name}</strong>
+              {[reference, attempt].map((frame, index) => {
+                const label = index === 0 ? "参考" : "模仿";
+                const value = frame?.expressions[i];
+                return (
+                  <label
+                    key={label}
+                    className={index === 0 ? "reference" : "attempt"}
+                  >
+                    {label}
+                    {value == null ? (
+                      <i className="missing-meter" aria-hidden="true" />
+                    ) : (
+                      <meter
+                        min={0}
+                        max={1}
+                        value={value}
+                        aria-label={name + label}
+                      />
+                    )}
+                    <span className="mono">
+                      {value == null ? "—" : value.toFixed(2)}
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          ))}
+        </div>
       </div>
+      <details className="three-note">
+        <summary>坐标与显示说明</summary>
+        <p>
+          {face
+            ? "面部相对深度独立归一化。"
+            : "上肢骨架展示肩、肘、腕，头部小坐标轴表示旋转。"}
+          缺失点留空。三维深度由单目模型估计。
+        </p>
+        {live && (
+          <p>
+            {smoothing ? "稳定显示过滤三维几何抖动。" : "当前使用原始显示。"}
+            角度、系数和分数使用原始值。
+          </p>
+        )}
+      </details>
     </section>
   );
 }
