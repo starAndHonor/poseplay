@@ -8,6 +8,7 @@ import {
   type VisualFrame,
 } from "./visualFilters";
 import { Button } from "./ui/Primitives";
+import { depthTone, type DepthJoint } from "./analysis/DepthReview";
 export type { VisualFrame } from "./visualFilters";
 export type VisualSequence = {
   version: number;
@@ -72,11 +73,17 @@ export default function ThreeComparison({
   attempt,
   live = false,
   time,
+  depthJoints,
+  selectedJoint,
+  onJoint,
 }: {
   reference?: VisualFrame;
   attempt?: VisualFrame;
   live?: boolean;
   time?: number;
+  depthJoints?: DepthJoint[];
+  selectedJoint?: number;
+  onJoint?: (id: number) => void;
 }) {
   const host = useRef<HTMLDivElement>(null),
     render = useRef<() => void>(() => {}),
@@ -100,8 +107,24 @@ export default function ThreeComparison({
       initialized.current = true;
     }
   }, [reference, attempt]);
-  const frames = useRef({ reference, attempt, face, overlap });
-  frames.current = { reference, attempt, face, overlap };
+  const frames = useRef({
+    reference,
+    attempt,
+    face,
+    overlap,
+    depthJoints,
+    selectedJoint,
+    onJoint,
+  });
+  frames.current = {
+    reference,
+    attempt,
+    face,
+    overlap,
+    depthJoints,
+    selectedJoint,
+    onJoint,
+  };
   useEffect(() => {
     if (!host.current) return;
     let renderer: THREE.WebGLRenderer;
@@ -157,7 +180,7 @@ export default function ThreeComparison({
     const draw = () => {
       dispose(group);
       const f = frames.current;
-      [f.reference, f.attempt].forEach((frame, role) => {
+      [f.reference, f.attempt].forEach((_, role) => {
         const prepared = displayed.current[role];
         const pts = (f.face ? prepared.face : prepared.body).map((p) =>
           p ? new THREE.Vector3(...p) : null,
@@ -195,10 +218,25 @@ export default function ThreeComparison({
           });
           [11, 12, 13, 14, 15, 16].forEach((i) => {
             if (!pts[i]) return;
+            const joint = f.depthJoints?.find((point) => point.id === i);
+            const tone = depthTone(joint?.error);
+            const highlight = {
+              small: "#36ceac",
+              moderate: "#ffc05c",
+              large: "#ff6a78",
+              missing: "#a0adbd",
+            };
             const mesh = new THREE.Mesh(
-              new THREE.SphereGeometry(0.045, 12, 8),
-              new THREE.MeshBasicMaterial({ color: colors[role] }),
+              new THREE.SphereGeometry(
+                f.selectedJoint === i ? 0.079 : 0.045,
+                12,
+                8,
+              ),
+              new THREE.MeshBasicMaterial({
+                color: joint ? highlight[tone] : colors[role],
+              }),
             );
+            mesh.userData.joint = i;
             mesh.position.copy(pts[i]!).x += offset;
             group.add(mesh);
           });
@@ -244,6 +282,35 @@ export default function ThreeComparison({
       draw();
     };
     controls.addEventListener("change", () => renderer.render(scene, cam));
+    const raycaster = new THREE.Raycaster();
+    let down: [number, number] | undefined;
+    const onDown = (event: PointerEvent) => {
+      down = [event.clientX, event.clientY];
+    };
+    const onUp = (event: PointerEvent) => {
+      const start = down;
+      down = undefined;
+      if (
+        !frames.current.onJoint ||
+        !start ||
+        Math.hypot(start[0] - event.clientX, start[1] - event.clientY) > 5
+      )
+        return;
+      const box = renderer.domElement.getBoundingClientRect();
+      raycaster.setFromCamera(
+        new THREE.Vector2(
+          ((event.clientX - box.left) / box.width) * 2 - 1,
+          1 - ((event.clientY - box.top) / box.height) * 2,
+        ),
+        cam,
+      );
+      const pick = raycaster.intersectObjects(
+        group.children.filter((object) => object.userData.joint),
+      )[0];
+      if (pick) frames.current.onJoint(pick.object.userData.joint);
+    };
+    renderer.domElement.addEventListener("pointerdown", onDown);
+    renderer.domElement.addEventListener("pointerup", onUp);
     const observer = new ResizeObserver(resize);
     observer.observe(canvasHost);
     const themeObserver = new MutationObserver(() => {
@@ -273,6 +340,8 @@ export default function ThreeComparison({
       observer.disconnect();
       themeObserver.disconnect();
       controls.dispose();
+      renderer.domElement.removeEventListener("pointerdown", onDown);
+      renderer.domElement.removeEventListener("pointerup", onUp);
       dispose(group);
       grid.geometry.dispose();
       (grid.material as THREE.Material).dispose();
@@ -296,7 +365,7 @@ export default function ThreeComparison({
   }, [reference, attempt, live, smoothing, time]);
   useEffect(() => {
     render.current();
-  }, [face, overlap]);
+  }, [face, overlap, depthJoints, selectedJoint]);
   useEffect(() => {
     const c = camera.current;
     if (!c) return;
@@ -412,6 +481,9 @@ export default function ThreeComparison({
           模仿
         </span>
         <small>拖动旋转 · 滚轮缩放 · X 红 / Y 绿 / Z 蓝</small>
+        {!face && depthJoints?.length ? (
+          <small>关节误差 · 绿 小 / 黄 中 / 红 大 / 灰 缺失</small>
+        ) : null}
       </div>
       {!face && (
         <div className="three-angles">

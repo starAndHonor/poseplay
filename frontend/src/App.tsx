@@ -15,6 +15,7 @@ export default function App() {
   const [deleteJob, setDeleteJob] = useState<Job | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState(false);
+  const [liveDepth, setLiveDepth] = useState(false);
   const { busy, stopPlayback, refreshHistory } = analysis;
 
   useEffect(() => {
@@ -115,12 +116,14 @@ export default function App() {
             reference={analysis.reference}
             mode={analysis.mode}
             mirror={analysis.mirror}
+            depthEnabled={liveDepth}
             onReference={(file) => analysis.changeFile("reference", file)}
             onMode={analysis.setMode}
             onMirror={analysis.setMirror}
+            onDepth={setLiveDepth}
             onFinished={(file) => {
               navigate("analysis");
-              void analysis.submit(file);
+              void analysis.submit(file, liveDepth);
             }}
           />
         </>

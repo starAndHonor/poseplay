@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import { Film, Upload } from "lucide-react";
 import type { Landmarks, VideoRole } from "./types";
+import type { DepthFrame } from "./DepthReview";
 
 const bones = [
   [11, 13],
@@ -21,6 +22,8 @@ export function VideoPanel({
   replay,
   time,
   onEnded,
+  depth,
+  depthFrame,
 }: {
   role: VideoRole;
   file: File | null;
@@ -32,6 +35,8 @@ export function VideoPanel({
   replay: boolean;
   time?: number;
   onEnded: () => void;
+  depth?: boolean;
+  depthFrame?: DepthFrame;
 }) {
   const label = role === "reference" ? "参考视频" : "模仿视频";
   const id = useId();
@@ -137,6 +142,8 @@ export function VideoPanel({
               controls={!replay}
               onEnded={onEnded}
               playsInline
+              className={depth ? "video-under-depth" : undefined}
+              aria-hidden={depth || undefined}
               onLoadedMetadata={(event) => {
                 setMetadata((value) => value + 1);
                 if (replay && time) event.currentTarget.currentTime = time;
@@ -145,7 +152,14 @@ export function VideoPanel({
                 setVideoTime(event.currentTarget.currentTime)
               }
             />
-            {landmarks && <canvas ref={canvas} aria-hidden="true" />}
+            {landmarks && !depth && <canvas ref={canvas} aria-hidden="true" />}
+            {depth && (
+              <DepthPreview
+                key={depthFrame?.image ?? depthFrame?.timestamp}
+                frame={depthFrame}
+                label={label}
+              />
+            )}
           </>
         ) : (
           <label className="empty-video upload-preview" htmlFor={id}>
@@ -190,5 +204,23 @@ export function VideoPanel({
         </label>
       </div>
     </article>
+  );
+}
+
+function DepthPreview({ frame, label }: { frame?: DepthFrame; label: string }) {
+  const [failed, setFailed] = useState(false);
+  return (
+    <div className="depth-preview" data-timestamp={frame?.timestamp}>
+      {frame?.image && !failed ? (
+        <img
+          src={frame.image}
+          alt={label + "相对深度图"}
+          onError={() => setFailed(true)}
+        />
+      ) : (
+        <span>{frame?.reason ?? "此帧深度图不可用"}</span>
+      )}
+      {frame && <small className="mono">{frame.timestamp.toFixed(3)} 秒</small>}
+    </div>
   );
 }

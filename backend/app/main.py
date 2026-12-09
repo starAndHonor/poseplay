@@ -20,26 +20,37 @@ from app.extraction import extract_video, VideoError, verify_models
 from app.scoring import compare_sequences, QualityError, VERSION
 from app.live import register_live_routes, normalize_recording
 from app.visualization import visual_sequence
+from app.depth_pipeline import DepthCapture, augment_result
+from app.depth_scoring import DEFAULT_WEIGHT, MAX_WEIGHT
 
 ROOT = Path(__file__).resolve().parents[2]
 MAX_UPLOAD = 100 * 1024 * 1024
 MAX_REQUEST = 201 * 1024 * 1024
 log = logging.getLogger("poseplay")
+state_lock = threading.Lock()
 
 
 def _save(path, value):
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(value, ensure_ascii=False, allow_nan=False))
-    # Windows can reject an atomic replace while a status request reads the file.
-    for delay in (0.01, 0.02, 0.04, 0.08):
-        try:
-            tmp.replace(path)
-            return
-        except PermissionError as exc:
-            if getattr(exc, "winerror", None) not in (5, 32):
-                raise
-            time.sleep(delay)
-    tmp.replace(path)
+    contents = json.dumps(value, ensure_ascii=False, allow_nan=False)
+    with state_lock:
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(contents)
+        for delay in (0.01, 0.02, 0.04, 0.08):
+            try:
+                tmp.replace(path)
+                return
+            except PermissionError as exc:
+                if getattr(exc, "winerror", None) not in (5, 32):
+                    raise
+                time.sleep(delay)
+        tmp.replace(path)
+
+
+def _load(path):
+    # On Windows, a simultaneous read handle can prevent atomic replacement.
+    with state_lock:
+        contents = path.read_text()
+    return json.loads(contents)
 
 
 def _points(a, confidence=None):
@@ -91,9 +102,10 @@ def create_app(data_dir=None):
     data = Path(data_dir or os.environ.get("POSEPLAY_DATA", ROOT / "runtime"))
     data.mkdir(parents=True, exist_ok=True)
     executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="poseplay")
+    depth_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="live-depth")
     slots = threading.BoundedSemaphore(3)
     for file in data.glob("*/job.json"):
-        job = json.loads(file.read_text())
+        job = _load(file)
         if job["status"] in ("queued", "processing"):
             job.update(
                 status="interrupted", error="上次分析因程序关闭中断，请重新提交。"
@@ -104,6 +116,7 @@ def create_app(data_dir=None):
     async def lifespan(app):
         yield
         executor.shutdown(wait=True, cancel_futures=True)
+        depth_executor.shutdown(wait=True, cancel_futures=True)
 
     app = FastAPI(title="PosePlay", lifespan=lifespan)
     app.add_middleware(RequestLimitMiddleware)
@@ -120,7 +133,7 @@ def create_app(data_dir=None):
     def work(p, mode, mirror):
         started = time.monotonic()
         file = p / "job.json"
-        job = json.loads(file.read_text())
+        job = _load(file)
 
         def update(**fields):
             job.update(fields)
@@ -129,6 +142,7 @@ def create_app(data_dir=None):
         try:
             update(status="processing", stage="分析参考视频", progress=0.02)
             sequences = []
+            depth = {}
             for index, role in enumerate(("reference", "attempt")):
                 update(stage="分析参考视频" if index == 0 else "分析玩家视频")
                 last = [0.0]
@@ -140,14 +154,37 @@ def create_app(data_dir=None):
 
                 path = normalize_recording(p / job["files"][role])
                 job["files"][role] = path.name
-                seq = extract_video(path, mode, progress)
+                if job.get("depth") and mode != "face":
+                    capture = DepthCapture(p / "depth" / role)
+                    depth[role] = capture
+                    if index and depth["reference"].error:
+                        capture.stop(depth["reference"].error)
+                    seq = extract_video(path, mode, progress, depth=capture)
+                else:
+                    seq = extract_video(path, mode, progress)
                 np.savez_compressed(
                     p / (role + ".npz"),
                     **{k: v for k, v in seq.items() if isinstance(v, np.ndarray)},
                 )
                 sequences.append(seq)
             update(stage="时间对齐与评分", progress=0.9)
-            result = compare_sequences(*sequences, mode, mirror)
+            if depth:
+                result, groups = compare_sequences(*sequences, mode, mirror, return_groups=True)
+                try:
+                    result["depth"] = augment_result(
+                        result, depth, groups, [seq["times"].tolist() for seq in sequences],
+                        job["depth_weight"], mirror, job["id"],
+                    )
+                except Exception:
+                    log.exception("Depth scoring failed: %s", job["id"])
+                    body = result["scores"]["body"]
+                    result["depth"] = dict(
+                        version=1, status="unavailable", reason="深度评分失败，可查看服务日志。",
+                        body=body, score=None, fused=body, effective_weight=0.0,
+                        coverage=0.0, performance={}, frames={}, pairs={},
+                    )
+            else:
+                result = compare_sequences(*sequences, mode, mirror)
             result["videos"] = {
                 role: f"/api/media/{job['id']}/{role}"
                 for role in ("reference", "attempt")
@@ -200,6 +237,8 @@ def create_app(data_dir=None):
         attempt: Annotated[UploadFile, File()],
         mode: Annotated[Literal["body", "face", "combined"], Form()] = "combined",
         mirror: Annotated[bool, Form()] = False,
+        depth: Annotated[bool, Form()] = False,
+        depth_weight: Annotated[float, Form(ge=0, le=MAX_WEIGHT)] = DEFAULT_WEIGHT,
     ):
         if not slots.acquire(blocking=False):
             raise HTTPException(429, "已有三项分析排队，请稍后再试。")
@@ -232,6 +271,8 @@ def create_app(data_dir=None):
                 mirror=mirror,
                 files=files,
             )
+            if depth and mode != "face":
+                job.update(depth=True, depth_weight=depth_weight)
             _save(p / "job.json", job)
             executor.submit(work, p, mode, mirror)
             return dict(id=ident)
@@ -248,7 +289,7 @@ def create_app(data_dir=None):
         jobs = []
         for file in data.glob("*/job.json"):
             try:
-                row = json.loads(file.read_text())
+                row = _load(file)
                 row["created_at"] = file.parent.stat().st_mtime
             except FileNotFoundError:
                 continue  # A live reference can be cleaned concurrently.
@@ -257,7 +298,7 @@ def create_app(data_dir=None):
 
     @app.get("/api/jobs/{ident}")
     def job_status(ident: str):
-        return json.loads((folder(ident) / "job.json").read_text())
+        return _load(folder(ident) / "job.json")
 
     @app.get("/api/results/{ident}")
     def result(ident: str):
@@ -269,21 +310,30 @@ def create_app(data_dir=None):
     @app.get("/api/media/{ident}/{role}")
     def media(ident: str, role: Literal["reference", "attempt"]):
         p = folder(ident)
-        job = json.loads((p / "job.json").read_text())
+        job = _load(p / "job.json")
         if role not in job["files"]:
             raise HTTPException(404, "视频不存在。")
         return FileResponse(p / job["files"][role])
 
+    @app.get("/api/depth/{ident}/{role}/{index}")
+    def depth_preview(ident: str, role: Literal["reference", "attempt"], index: int):
+        p = folder(ident)
+        preview = p / "depth" / role / f"{index}.webp"
+        if not (p / "result.json").exists() or not preview.is_file():
+            raise HTTPException(404, "该帧深度图不可用。")
+        return FileResponse(preview, media_type="image/webp",
+                            headers={"Cache-Control": "private, max-age=3600"})
+
     @app.delete("/api/jobs/{ident}")
     def delete_job(ident: str):
         p = folder(ident)
-        job = json.loads((p / "job.json").read_text())
+        job = _load(p / "job.json")
         if job["status"] in ("queued", "processing"):
             raise HTTPException(409, "请等待分析结束后清理。")
         shutil.rmtree(p)
         return dict(deleted=True)
 
-    register_live_routes(app, data, executor, slots, _save, folder)
+    register_live_routes(app, data, executor, depth_executor, slots, _save, _load, folder)
 
     dist = ROOT / "frontend/dist"
     if dist.exists():

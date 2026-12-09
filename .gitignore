@@ -25,6 +25,7 @@ playwright-report/
 # Downloaded model weights; keep models/models_manifest.json
 /models/*.task
 /models/*.download
+/models/depth-anything-v2-small/
 
 # Downloaded/generated media; keep dataset documentation and manifests
 /test_data/public_sources/

@@ -38,7 +38,7 @@ def verify_models(mode):
     return {name: rows[name]["sha256"] for name in names}
 
 
-def extract_video(path: Path, mode: str, progress=lambda p: None):
+def extract_video(path: Path, mode: str, progress=lambda p: None, *, depth=None):
     cap = cv2.VideoCapture(str(path))
     start = time.monotonic()
     try:
@@ -63,7 +63,15 @@ def extract_video(path: Path, mode: str, progress=lambda p: None):
         face_valid = []
         image_poses = []
         face_points = []
-        with FrameExtractor(mode) as extractor:
+        try:
+            extractor = FrameExtractor(mode, depth_mask=True) if depth else FrameExtractor(mode)
+        except Exception:
+            if depth is None:
+                raise
+            depth.stop("无法开启 MediaPipe 人体分割。")
+            extractor = FrameExtractor(mode)
+        depth_time = 0.0
+        with extractor:
             frame_no = 0
             next_t = 0.0
             last_ms = -1
@@ -83,7 +91,7 @@ def extract_video(path: Path, mode: str, progress=lambda p: None):
                 next_t = t + 1 / 15
                 if t > 15.1:
                     raise VideoError("视频实际时长超过 15 秒。")
-                if time.monotonic() - start > 180:
+                if time.monotonic() - start - depth_time > 180:
                     raise VideoError("视频分析超时，请降低分辨率后重试。")
                 output = extractor.infer(frame, t)
                 pp = output["pose"]
@@ -100,6 +108,10 @@ def extract_video(path: Path, mode: str, progress=lambda p: None):
                 face_points.append(output["face_points"])
                 rotations.append(rr)
                 face_valid.append(good)
+                if depth is not None:
+                    begin = time.monotonic()
+                    depth.capture(frame, t, output)
+                    depth_time += time.monotonic() - begin
                 progress(min(t / duration, 1))
         if len(times) < 30 or times[-1] < 2.8 or frame_no < count * 0.95:
             raise VideoError("视频解码不完整，或有效时长不足 3 秒。")
@@ -128,7 +140,7 @@ def extract_video(path: Path, mode: str, progress=lambda p: None):
 class FrameExtractor:
     """Shared, stateful Tasks video inference. Create/use/close on one worker thread."""
 
-    def __init__(self, mode):
+    def __init__(self, mode, *, depth_mask=False):
         self.hashes = verify_models(mode)
         import mediapipe as mp
         from mediapipe.tasks.python import vision
@@ -137,6 +149,7 @@ class FrameExtractor:
         self.stack = ExitStack()
         self.pose = self.face = None
         self.last_ms = -1
+        self.depth_mask = depth_mask
         try:
             if mode in ("body", "combined"):
                 self.pose = self.stack.enter_context(
@@ -149,6 +162,7 @@ class FrameExtractor:
                             ),
                             running_mode=vision.RunningMode.VIDEO,
                             num_poses=1,
+                            output_segmentation_masks=depth_mask,
                         )
                     )
                 )
@@ -192,6 +206,7 @@ class FrameExtractor:
         pp = np.full((33, 3), np.nan)
         ip = pp.copy()
         vv = np.zeros(33)
+        mask = None
         if self.pose:
             result = self.pose.detect_for_video(image, ms)
             if result.pose_world_landmarks:
@@ -200,6 +215,8 @@ class FrameExtractor:
                 vv = np.array(
                     [min(p.visibility, p.presence) for p in result.pose_landmarks[0]]
                 )
+            if self.depth_mask and result.segmentation_masks:
+                mask = result.segmentation_masks[0].numpy_view().copy()
         face_points = np.full((478, 3), np.nan)
         ff = np.full(len(FACE_NAMES), np.nan)
         rr = np.full((3, 3), np.nan)
@@ -229,7 +246,7 @@ class FrameExtractor:
                     np.array(result.facial_transformation_matrixes[0])[:3, :3]
                 )
                 rr = u @ np.diag([1, 1, np.linalg.det(u @ vt)]) @ vt
-        return dict(
+        output = dict(
             pose=pp,
             pose_image=ip,
             visibility=vv,
@@ -238,3 +255,6 @@ class FrameExtractor:
             rotations=rr,
             face_valid=good,
         )
+        if self.depth_mask:
+            output["foreground"] = mask
+        return output

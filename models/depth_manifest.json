@@ -1,0 +1,12 @@
+{
+  "model": "Depth Anything V2 Small",
+  "repository": "depth-anything/Depth-Anything-V2-Small-hf",
+  "revision": "5426e4f0f36572d16453bbda7a8389317b1bef99",
+  "source": "https://github.com/DepthAnything/Depth-Anything-V2",
+  "license": "Apache-2.0",
+  "output": "relative inverse depth (larger is nearer)",
+  "files": {
+    "config.json": "c56698d3643dde1f83ea2212759e6b31a22b8f827246a36dd007ee8a22b3ff75",
+    "model.safetensors": "3152477ce0d8d6978d76b995120de97cb5b928701fd0f817769f59e249a16b70"
+  }
+}

@@ -125,6 +125,7 @@ export function ReplayControls({
   playing,
   aligned,
   overlay,
+  showOverlay = true,
   position,
   duration,
   onToggle,
@@ -135,6 +136,7 @@ export function ReplayControls({
   playing: boolean;
   aligned: boolean;
   overlay: boolean;
+  showOverlay?: boolean;
   position: number;
   duration: number;
   onToggle: () => void;
@@ -183,14 +185,16 @@ export function ReplayControls({
           />
           按动作对齐
         </label>
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={overlay}
-            onChange={(event) => onOverlay(event.target.checked)}
-          />
-          显示骨架叠加
-        </label>
+        {showOverlay && (
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={overlay}
+              onChange={(event) => onOverlay(event.target.checked)}
+            />
+            显示骨架叠加
+          </label>
+        )}
       </div>
     </div>
   );

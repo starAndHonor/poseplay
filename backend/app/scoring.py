@@ -193,9 +193,17 @@ def mirror_sequence(attempt):
     return a
 
 
-def compare_sequences(reference, attempt, mode, mirror=False):
+def compare_sequences(reference, attempt, mode, mirror=False, *, return_groups=False, body_dimensions=3):
     if mode not in ("body", "face", "combined"):
         raise ValueError("Unknown mode")
+    if body_dimensions == 2:
+        def image_pose(sequence):
+            pose = np.asarray(sequence["pose_image"])[:, :, :2].copy()
+            metadata = sequence["metadata"]
+            pose[:, :, 1] *= metadata["height"] / metadata["width"]
+            return dict(sequence, pose=pose)
+
+        reference, attempt = image_pose(reference), image_pose(attempt)
     r = reference
     a = mirror_sequence(attempt) if mirror else attempt
     costs = []
@@ -316,7 +324,7 @@ def compare_sequences(reference, attempt, mode, mirror=False):
         )
         if len(feedback) == 3:
             break
-    return dict(
+    result = dict(
         scores=scores,
         timeline=timeline,
         feedback=feedback,
@@ -331,6 +339,7 @@ def compare_sequences(reference, attempt, mode, mirror=False):
             "动态完成度采用幅度比较，事件计数尚未实现。",
         ],
     )
+    return (result, groups) if return_groups else result
 
 
 class LiveScorer:

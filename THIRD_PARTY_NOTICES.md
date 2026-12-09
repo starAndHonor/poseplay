@@ -30,4 +30,9 @@
 
 - Browser MediaRecorder: https://developer.mozilla.org/en-US/docs/Web/API/MediaRecorder — recording API behavior and MIME type support.
 - FastAPI WebSockets: https://fastapi.tiangolo.com/advanced/websockets/ — native websocket/disconnection handling.
-- Live mode uses the same FrameExtractor/Tasks models as uploaded-video inference; no additional model, CDN assets or remote inference service is introduced.
+- Live mode uses the same FrameExtractor/Tasks models as uploaded-video inference. Both paths optionally use the locally installed depth model.
+
+## Optional monocular depth
+
+- Depth Anything V2 Small (Apache-2.0): https://github.com/DepthAnything/Depth-Anything-V2 and https://huggingface.co/depth-anything/Depth-Anything-V2-Small-hf. We load the authors' pinned Safetensors release through the installed Transformers library and retain the artifact hashes in `models/depth_manifest.json`.
+- PyTorch (BSD-style) and Hugging Face Transformers (Apache-2.0) provide the optional inference runtime. The model and dependencies remain in the local environment.

@@ -23,6 +23,7 @@ export function useAnalysis() {
   const [attempt, setAttempt] = useState<File | null>(null);
   const [mode, setMode] = useState<Mode>("combined");
   const [mirror, setMirror] = useState(false);
+  const [depthEnabled, setDepthEnabled] = useState(false);
   const [busy, setBusy] = useState(false);
   const [job, setJob] = useState<Job | null>(null);
   const [result, setResult] = useState<Result | null>(null);
@@ -123,7 +124,7 @@ export function useAnalysis() {
     }
   }
 
-  async function submit(recorded?: File) {
+  async function submit(recorded?: File, analyzeDepth = depthEnabled) {
     const player = recorded ?? attempt;
     if (busy || !reference || !player) return;
     clearResult();
@@ -135,6 +136,7 @@ export function useAnalysis() {
       form.append("attempt", player);
       form.append("mode", mode);
       form.append("mirror", String(mirror));
+      if (analyzeDepth && mode !== "face") form.append("depth", "true");
       const { id } = await api<{ id: string }>("/api/compare", {
         method: "POST",
         body: form,
@@ -219,6 +221,7 @@ export function useAnalysis() {
   async function togglePlayback() {
     if (playing) {
       stopPlayback();
+      seek(refVideo.current?.currentTime ?? position);
     } else {
       try {
         if (refVideo.current?.ended) seek(0);
@@ -243,6 +246,8 @@ export function useAnalysis() {
     setMode,
     mirror,
     setMirror,
+    depthEnabled,
+    setDepthEnabled,
     busy,
     job,
     result,

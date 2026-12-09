@@ -68,6 +68,121 @@
 .viewport > canvas {
   pointer-events: none;
 }
+.viewport > .video-under-depth {
+  opacity: 0;
+}
+.depth-preview {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  padding: 0.5rem;
+  color: #fff;
+  background: #171532;
+}
+.depth-preview img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.depth-preview small {
+  position: absolute;
+  inset: auto 0.5rem 0.5rem auto;
+  padding: 0.18rem 0.45rem;
+  border-radius: 0.25rem;
+  background: #171532;
+}
+.depth-legend,
+.depth-legend > span {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+.depth-legend {
+  margin: 0.5rem 0;
+  padding: 0.3rem 0.1rem;
+  font-size: 0.84rem;
+}
+.depth-legend i {
+  width: 6.5rem;
+  height: 0.55rem;
+  border-radius: 1rem;
+  background: linear-gradient(
+    90deg,
+    #30123b,
+    #3d77ef,
+    #36eea1,
+    #f4e632,
+    #f86b19,
+    #7a0403
+  );
+}
+.depth-review {
+  padding: clamp(1rem, 2vw, 1.5rem);
+  margin-block: 1rem;
+}
+.depth-metrics,
+.depth-values,
+.depth-joints {
+  display: grid;
+  gap: 0.55rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));
+  margin: 0.75rem 0;
+}
+.depth-review dt,
+.depth-performance,
+.depth-detail p,
+.depth-detail ul {
+  font-size: 0.83rem;
+}
+.depth-review dd {
+  margin: 0.25rem 0 0;
+  font-weight: 650;
+}
+.depth-performance {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem 1rem;
+}
+.depth-detail {
+  border-top: 1px solid var(--line);
+  margin-top: 0.8rem;
+  padding-top: 0.8rem;
+}
+.depth-detail h3 {
+  margin: 0;
+}
+.depth-joints button {
+  min-height: 2.5rem;
+  padding: 0.45rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.3rem;
+  border: 1px solid var(--line);
+  border-inline-start: 3px solid #8794a6;
+  border-radius: 0.45rem;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.depth-joints button[data-tone="small"] {
+  border-inline-start-color: #169477;
+}
+.depth-joints button[data-tone="moderate"] {
+  border-inline-start-color: #c5841b;
+}
+.depth-joints button[data-tone="large"] {
+  border-inline-start-color: #e65c6b;
+}
+.depth-joints button[aria-pressed="true"] {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
 .viewport.is-dragging {
   background: var(--accent-soft);
   box-shadow: inset 0 0 0 2px var(--focus);

@@ -4,12 +4,14 @@ import {
   Check,
   CircleHelp,
   LoaderCircle,
+  Layers3,
   RotateCcw,
   ScanLine,
 } from "lucide-react";
 import type { useAnalysis } from "../analysis/useAnalysis";
 import { jobMode, modes, timelineRowAt } from "../analysis/types";
 import { VideoPanel } from "../analysis/VideoPanel";
+import { DepthReview, sampleDepth } from "../analysis/DepthReview";
 import {
   ReplayControls,
   ReviewInsights,
@@ -26,6 +28,8 @@ export function AnalysisPage({
   onDelete: () => void;
 }) {
   const [overlay, setOverlay] = useState(true);
+  const [depthViewId, setDepthViewId] = useState<string>();
+  const [joint, setJoint] = useState(15);
   const {
     reference,
     attempt,
@@ -43,6 +47,14 @@ export function AnalysisPage({
       ? (timelineRowAt(result.timeline, position)?.attempt_time ?? position)
       : position;
   const duration = result?.timeline.at(-1)?.reference_time ?? 0;
+  const depth = result?.depth;
+  const depthView = !!depth && !!job?.id && depthViewId === job.id;
+  const depthReference = sampleDepth(depth?.frames.reference, position);
+  const depthAttempt = sampleDepth(depth?.frames.attempt, attemptTime);
+  const pair =
+    depthReference && depthAttempt
+      ? depth?.pairs[`${depthReference.index}:${depthAttempt.index}`]
+      : undefined;
   return (
     <>
       <div className="page-heading">
@@ -79,6 +91,17 @@ export function AnalysisPage({
           {result && (
             <div className="section-title">
               <h2>同步视频回放</h2>
+              {depth && (
+                <Button
+                  variant={depthView ? "primary" : "outline"}
+                  aria-pressed={depthView}
+                  onClick={() =>
+                    setDepthViewId(depthView ? undefined : job?.id)
+                  }
+                >
+                  <Layers3 size={16} /> 深度图
+                </Button>
+              )}
             </div>
           )}
           <div className="video-grid">
@@ -93,6 +116,8 @@ export function AnalysisPage({
               landmarks={overlay ? result?.landmarks.reference : undefined}
               time={position}
               onEnded={state.stopPlayback}
+              depth={depthView}
+              depthFrame={depthReference?.frame}
             />
             <VideoPanel
               role="attempt"
@@ -105,13 +130,24 @@ export function AnalysisPage({
               landmarks={overlay ? result?.landmarks.attempt : undefined}
               time={attemptTime}
               onEnded={state.stopPlayback}
+              depth={depthView}
+              depthFrame={depthAttempt?.frame}
             />
           </div>
+          {depthView && (
+            <div className="depth-legend">
+              <span>
+                远 <i aria-hidden="true" /> 近
+              </span>
+              <small>单目相对深度 · 同一张图内的颜色表示远近</small>
+            </div>
+          )}
           {result && (
             <ReplayControls
               playing={state.playing}
               aligned={state.aligned}
               overlay={overlay}
+              showOverlay={!depthView}
               position={position}
               duration={duration}
               onToggle={state.togglePlayback}
@@ -188,6 +224,22 @@ export function AnalysisPage({
                 <small>交换左右后比较</small>
               </span>
             </label>
+            {mode !== "face" && (
+              <label className="check mirror">
+                <input
+                  type="checkbox"
+                  checked={state.depthEnabled}
+                  disabled={busy}
+                  onChange={(event) =>
+                    state.setDepthEnabled(event.target.checked)
+                  }
+                />
+                <span>
+                  <strong>启用深度辅助</strong>
+                  <small>对比相对远近并生成实验动作分</small>
+                </span>
+              </label>
+            )}
             <div className="analysis-submit">
               <Button
                 variant="primary"
@@ -222,7 +274,18 @@ export function AnalysisPage({
           <ThreeComparison
             reference={sampleVisual(result.visualization?.reference, position)}
             attempt={sampleVisual(result.visualization?.attempt, attemptTime)}
+            depthJoints={pair?.joints}
+            selectedJoint={depth ? joint : undefined}
+            onJoint={depth ? setJoint : undefined}
           />
+          {depth && (
+            <DepthReview
+              result={depth}
+              pair={pair}
+              selected={joint}
+              onSelect={setJoint}
+            />
+          )}
           <ReviewInsights
             result={result}
             position={position}

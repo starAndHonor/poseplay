@@ -1,5 +1,6 @@
 import { Activity, Layers, ScanFace } from "lucide-react";
 import type { VisualSequence } from "../ThreeComparison";
+import type { DepthResult } from "./DepthReview";
 
 export type Mode = "body" | "face" | "combined";
 export type VideoRole = "reference" | "attempt";
@@ -10,6 +11,7 @@ export type TimelinePoint = {
   score: number;
 };
 export type Result = {
+  depth?: DepthResult;
   visualization?: Record<VideoRole, VisualSequence>;
   scores: Record<string, number>;
   timeline: TimelinePoint[];
@@ -30,6 +32,7 @@ export type Job = {
   created_at?: number;
   mode?: Mode;
   kind?: string;
+  depth?: boolean;
 };
 
 export const modes = [

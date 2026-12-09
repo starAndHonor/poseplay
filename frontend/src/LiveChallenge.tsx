@@ -21,14 +21,24 @@ type LiveScore = {
   reference_time: number;
   inference_ms: number;
   landmarks: (number[] | null)[];
+  depth?: {
+    status: "available" | "pending" | "unavailable" | "low_quality";
+    reason?: string;
+    score?: number | null;
+    source_time?: number;
+    expires_in_ms?: number;
+    inference_ms?: number;
+  };
 };
 type Props = {
   reference: File | null;
   mode: Mode;
   mirror: boolean;
+  depthEnabled: boolean;
   onReference: (file: File | null) => void;
   onMode: (mode: Mode) => void;
   onMirror: (value: boolean) => void;
+  onDepth: (value: boolean) => void;
   onFinished: (file: File) => void;
 };
 async function request(path: string, options?: RequestInit) {
@@ -48,9 +58,11 @@ export default function LiveChallenge({
   reference,
   mode,
   mirror,
+  depthEnabled,
   onReference,
   onMode,
   onMirror,
+  onDepth,
   onFinished,
 }: Props) {
   const [refJob, setRefJob] = useState<{ id: string; duration: number } | null>(
@@ -67,6 +79,18 @@ export default function LiveChallenge({
     [localUrl, setLocalUrl] = useState(""),
     [elapsed, setElapsed] = useState(0),
     [samples, setSamples] = useState(0);
+  const [freshDepth, setFreshDepth] = useState<LiveScore["depth"]>();
+  const wantsDepth = depthEnabled && mode !== "face";
+  useEffect(() => {
+    const depth = score?.depth;
+    setFreshDepth(depth);
+    if (depth?.expires_in_ms == null) return;
+    const timer = window.setTimeout(
+      () => setFreshDepth(undefined),
+      depth.expires_in_ms,
+    );
+    return () => window.clearTimeout(timer);
+  }, [score]);
   const refVideo = useRef<HTMLVideoElement>(null),
     camVideo = useRef<HTMLVideoElement>(null),
     overlay = useRef<HTMLCanvasElement>(null),
@@ -175,6 +199,7 @@ export default function LiveChallenge({
         form.append("reference", reference);
         form.append("mode", mode);
         form.append("mirror", String(mirror));
+        if (wantsDepth) form.append("depth", "true");
         const j = await request("/api/live/references", {
           method: "POST",
           body: form,
@@ -226,7 +251,7 @@ export default function LiveChallenge({
       remove();
       teardown();
     };
-  }, [reference, mode, mirror]);
+  }, [reference, mode, mirror, wantsDepth]);
   useEffect(() => {
     const canvas = overlay.current,
       video = camVideo.current;
@@ -800,6 +825,22 @@ export default function LiveChallenge({
               </strong>
             </div>
           </div>
+          {wantsDepth && (
+            <div className="live-status" aria-label="实验性即时深度">
+              <strong>实验性即时深度</strong>
+              <span data-testid="live-depth">
+                {freshDepth?.score != null
+                  ? freshDepth.score.toFixed(1) +
+                    " 分 · " +
+                    freshDepth.source_time?.toFixed(2) +
+                    " 秒"
+                  : (freshDepth?.reason ??
+                    (freshDepth?.status === "low_quality"
+                      ? "该帧深度质量不足"
+                      : "等待有效深度帧"))}
+              </span>
+            </div>
+          )}
           <div
             className="live-status"
             role="status"
@@ -847,6 +888,17 @@ export default function LiveChallenge({
               />
               镜像跟练
             </label>
+            {mode !== "face" && (
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={depthEnabled}
+                  disabled={active}
+                  onChange={(event) => onDepth(event.target.checked)}
+                />
+                实验性深度辅助
+              </label>
+            )}
           </div>
         </aside>
       </div>

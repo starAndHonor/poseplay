@@ -3,7 +3,6 @@
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
 import io
-import json
 import logging
 from pathlib import Path
 import shutil
@@ -27,6 +26,9 @@ from fastapi import (
 from app.extraction import FrameExtractor, VideoError, extract_video
 from app.scoring import LiveScorer, QualityError, FACE_NAMES
 from app.visualization import visual_frame, COORDINATES
+from app.depth_pipeline import DepthCapture, live_hz
+from app.depth_scoring import DEFAULT_WEIGHT, MAX_WEIGHT
+from app.live_depth import LiveDepth, reference_policy
 
 log = logging.getLogger("poseplay.live")
 
@@ -98,11 +100,11 @@ def decode_packet(packet, last_time, duration):
     return t, frame
 
 
-def register_live_routes(app, data, executor, slots, save, folder):
+def register_live_routes(app, data, executor, depth_executor, slots, save, load, folder):
     live_slot = threading.BoundedSemaphore(1)
 
     def prepare(p):
-        job = json.loads((p / "job.json").read_text())
+        job = load(p / "job.json")
 
         def update(**fields):
             job.update(fields)
@@ -123,7 +125,19 @@ def register_live_routes(app, data, executor, slots, save, folder):
                     last[0] = v
                     update(progress=v * 0.9)
 
-            seq = extract_video(path, job["mode"], progress)
+            hz = live_hz() if job.get("depth") else 0.0
+            depth_status = {}
+            if hz:
+                capture = DepthCapture(hz=hz)
+                seq = extract_video(path, job["mode"], progress, depth=capture)
+                rate, reason = reference_policy(capture, hz)
+                depth_status = dict(depth_hz=rate, depth_reason=reason)
+                if rate and not (p / "cancel.request").exists():
+                    save(p / "reference-depth.json", capture.frames)
+            else:
+                seq = extract_video(path, job["mode"], progress)
+                if job.get("depth"):
+                    depth_status = dict(depth_hz=0, depth_reason="服务已关闭实时深度推理。")
             if (p / "cancel.request").exists():
                 raise ReferenceCancelled()
             LiveScorer(seq, job["mode"], job["mirror"])
@@ -136,6 +150,7 @@ def register_live_routes(app, data, executor, slots, save, folder):
                 stage="参考已准备，可以开启摄像头",
                 progress=1,
                 duration=seq["metadata"]["duration"],
+                **depth_status,
             )
         except ReferenceCancelled:
             pass
@@ -154,6 +169,8 @@ def register_live_routes(app, data, executor, slots, save, folder):
         reference: Annotated[UploadFile, File()],
         mode: Annotated[Literal["body", "face", "combined"], Form()] = "combined",
         mirror: Annotated[bool, Form()] = False,
+        depth: Annotated[bool, Form()] = False,
+        depth_weight: Annotated[float, Form(ge=0, le=MAX_WEIGHT)] = DEFAULT_WEIGHT,
     ):
         if not slots.acquire(blocking=False):
             raise HTTPException(429, "已有三项分析排队，请稍后再试。")
@@ -183,6 +200,8 @@ def register_live_routes(app, data, executor, slots, save, folder):
                 mirror=mirror,
                 files={"reference": name},
             )
+            if depth and mode != "face":
+                job.update(depth=True, depth_weight=depth_weight)
             save(p / "job.json", job)
             executor.submit(prepare, p)
             return {"id": p.name}
@@ -196,13 +215,13 @@ def register_live_routes(app, data, executor, slots, save, folder):
     @app.delete("/api/live/references/{ident}", status_code=202)
     def cancel_reference(ident: str):
         p = folder(ident)
-        job = json.loads((p / "job.json").read_text())
+        job = load(p / "job.json")
         if job.get("kind") != "live_reference":
             raise HTTPException(404, "实时参考不存在。")
         (p / "cancel.request").touch()
         # Re-read after marking: worker can have finished while cancellation arrived.
         try:
-            status = json.loads((p / "job.json").read_text())["status"]
+            status = load(p / "job.json")["status"]
         except FileNotFoundError:
             return {"cancelled": True}
         if status not in ("queued", "processing"):
@@ -214,7 +233,7 @@ def register_live_routes(app, data, executor, slots, save, folder):
         await ws.accept()
         try:
             p = folder(ident)
-            job = json.loads((p / "job.json").read_text())
+            job = load(p / "job.json")
             if job.get("kind") != "live_reference" or job["status"] != "ready":
                 raise ValueError("参考尚未准备好。")
         except (ValueError, HTTPException) as exc:
@@ -230,11 +249,25 @@ def register_live_routes(app, data, executor, slots, save, folder):
         worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="live-camera")
         loop = asyncio.get_running_loop()
         extractor = None
+        depth = None
+        depth_reason = job.get("depth_reason")
         try:
             with np.load(p / "reference.npz") as z:
                 reference = {k: z[k] for k in z.files}
             scorer = LiveScorer(reference, job["mode"], job["mirror"])
-            extractor = await loop.run_in_executor(worker, FrameExtractor, job["mode"])
+            if job.get("depth_hz"):
+                try:
+                    rows = load(p / "reference-depth.json")
+                    depth = LiveDepth(depth_executor, rows, job["depth_hz"], job["mirror"], job["depth_weight"])
+                    extractor = await loop.run_in_executor(
+                        worker, lambda: FrameExtractor(job["mode"], depth_mask=True),
+                    )
+                except Exception:
+                    log.exception("Could not initialize live depth")
+                    depth = None
+                    depth_reason = "无法初始化实时深度。"
+            if extractor is None:
+                extractor = await loop.run_in_executor(worker, FrameExtractor, job["mode"])
             await ws.send_json(
                 {"type": "ready", "duration": job["duration"], "provisional": True}
             )
@@ -263,6 +296,10 @@ def register_live_routes(app, data, executor, slots, save, folder):
                         attempt=visual_frame(frame, mirror=job["mirror"], timestamp=t)),
                     inference_ms=round((time.monotonic() - begin) * 1000, 1),
                 )
+                if depth:
+                    result["depth"] = depth.update(image, t, frame, result["scores"].get("body"))
+                elif job.get("depth"):
+                    result["depth"] = dict(status="unavailable", reason=depth_reason)
                 await ws.send_json(result)
         except WebSocketDisconnect:
             pass
@@ -287,6 +324,8 @@ def register_live_routes(app, data, executor, slots, save, folder):
             except (RuntimeError, WebSocketDisconnect):
                 pass
         finally:
+            if depth:
+                depth.close()
             try:
                 if extractor is not None:
                     await loop.run_in_executor(worker, extractor.close)
