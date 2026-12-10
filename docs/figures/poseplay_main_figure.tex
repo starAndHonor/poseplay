@@ -1,0 +1,19 @@
+% Requires \usepackage{graphicx}. Compile from the repository root or adjust the path.
+% Use figure instead of figure* for a single-column report.
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{docs/figures/poseplay_main_figure.pdf}
+  \caption{Overview of PosePlay for video-based imitation assessment.
+  (a) Reference and player videos share a fixed left/right convention.
+  (b) Frozen MediaPipe models estimate body landmarks, face landmarks,
+  expression coefficients and head pose.
+  (c) Shared features represent normalized 3D body geometry,
+  reference-active expression channels and head rotation, subject to
+  observation-quality masks and the selected mirror rule.
+  (d) Live feedback compares observations at the current reference time;
+  final assessment uses complete video sequences with constrained DTW,
+  temporal penalties and amplitude-based completion.
+  Aligned replay and segment feedback support repeated practice.
+  All 3D coordinates are monocular estimates rather than measured depth.}
+  \label{fig:poseplay-overview}
+\end{figure*}
