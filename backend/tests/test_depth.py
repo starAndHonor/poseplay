@@ -277,3 +277,14 @@ def test_real_live_depth_result_is_bounded_and_keeps_pose_scores(tmp_path):
         print(f"Live depth: {len(unique)} unique samples in {wall_time:.2f} s "
               f"(target {job['depth_hz']:.1f} Hz), "
               f"median {np.median([row['inference_ms'] for row in unique.values()]):.2f} ms.")
+
+
+def test_depth_is_opt_in_for_upload_and_live_reference(tmp_path):
+    """Merging the optional feature must not change existing API defaults."""
+    schema = create_app(tmp_path).openapi()
+    for route in ("/api/compare", "/api/live/references"):
+        body = schema["paths"][route]["post"]["requestBody"]["content"]["multipart/form-data"]["schema"]
+        name = body["$ref"].rsplit("/", 1)[-1]
+        settings = schema["components"]["schemas"][name]["properties"]
+        assert settings["depth"]["default"] is False
+        assert settings["depth_weight"]["default"] == 0.15

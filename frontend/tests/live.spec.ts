@@ -51,6 +51,7 @@ test("webcam challenge receives real scores then records and obtains final DTW r
       }),
     );
     await page.goto("/#live");
+    await expect(page.getByRole("checkbox", { name: "实验性深度辅助", exact: true })).not.toBeChecked();
     await page.getByLabel("上传实时参考视频").setInputFiles(clip);
     await expect(
       page.getByRole("button", { name: "开启摄像头", exact: true }),

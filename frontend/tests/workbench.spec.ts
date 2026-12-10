@@ -10,6 +10,7 @@ test("upload real videos and display actual combined inference", async ({
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/#analysis");
+  await expect(page.getByRole("checkbox", { name: /启用深度辅助/ })).not.toBeChecked();
   await expect(page.getByText("本地模型已就绪")).toBeVisible();
   await expect(
     page.getByRole("button", { name: "开始模仿评分" }),
