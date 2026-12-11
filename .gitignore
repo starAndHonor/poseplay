@@ -21,6 +21,9 @@ playwright-report/
 # Local sessions, uploads, recordings, results and logs
 /runtime/
 *.log
+/docs/experiments/rq1_results.csv
+/docs/experiments/rq1_results.json
+/docs/experiments/rq1_trajectory.png
 
 # Downloaded model weights; keep models/models_manifest.json
 /models/*.task

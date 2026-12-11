@@ -17,13 +17,15 @@ RELATIONS = (
     (5, 4, "左右手腕"),
 )
 DEADBAND = 0.10
-TOLERANCE = 0.65
 FEEDBACK_ERROR = 0.25
 MIN_FEEDBACK_QUALITY = 0.55
 MIN_COVERAGE = 0.55
 MIN_QUALITY = 0.30
 DEFAULT_WEIGHT = 0.15
 MAX_WEIGHT = 0.30
+DEPTH_SCORING_VERSION = "directional-v2"
+# Give wrist order the same total weight as the two wrist-to-shoulder relations.
+DIRECTION_RELATIONS = ((0, 4, 1), (1, 5, 1), (5, 4, 2))
 
 
 def _missing(reason, raw=None, quality=0.0):
@@ -120,86 +122,115 @@ def order(value):
     return 1 if value > DEADBAND else -1 if value < -DEADBAND else 0
 
 
+def _direction_evidence(reference, attempt, reliability):
+    """Return agreement mass, observed evidence and expected reference evidence."""
+    earned = observed = expected = 0.0
+    for i, j, importance in DIRECTION_RELATIONS:
+        if not reference[i]["valid"] or not reference[j]["valid"]:
+            continue
+        delta = reference[j]["relative"] - reference[i]["relative"]
+        magnitude = abs(delta)
+        activity = min(1.0, max(0.0, (magnitude - DEADBAND) / DEADBAND))
+        if activity == 0:
+            continue
+        weight = activity * importance
+        expected += weight
+        quality = min(reliability[i], reliability[j])
+        if quality == 0:
+            continue
+        actual = (attempt[j]["relative"] - attempt[i]["relative"]) * (1 if delta > 0 else -1)
+        if i == 5:
+            # Treat nearly equal wrists as ambiguous and saturate once order is clear.
+            onset = DEADBAND / 2
+            confident = min(magnitude, 1.5 * DEADBAND)
+            agreement = min(1.0, max(0.0, (actual - onset) / (confident - onset)))
+        else:
+            # Judge reaching direction and relative extent symmetrically.
+            extent = max(0.0, actual)
+            agreement = 2 * min(magnitude, extent) / (magnitude + extent)
+        weighted = quality * weight
+        earned += agreement * weighted
+        observed += weighted
+    return earned, observed, expected
+
+
 def compare_joints(reference, attempt, mirror=False, *, details=False):
-    if not reference or not attempt:
-        return {"score": None, "coverage": 0.0, "quality": 0.0, "joints": [], "feedback": []}
+    if not reference:
+        return dict(score=None, coverage=0.0, quality=0.0, joints=[], feedback=[],
+                    observed_direction=0.0, expected_direction=0.0)
+    if not attempt:
+        _, _, expected = _direction_evidence(reference, (), np.zeros(len(JOINTS)))
+        return dict(score=None, coverage=0.0, quality=0.0, joints=[], feedback=[],
+                    observed_direction=0.0, expected_direction=expected)
     if mirror:
         attempt = [attempt[i] for i in MIRROR]
-    differences = np.full(len(JOINTS), np.nan)
+    valid = np.zeros(len(JOINTS), dtype=bool)
     reliability = np.zeros(len(JOINTS))
     joints = []
     for i, (r, a) in enumerate(zip(reference, attempt)):
-        valid = r["valid"] and a["valid"]
-        signed = a["relative"] - r["relative"] if valid else None
+        valid[i] = r["valid"] and a["valid"]
+        signed = a["relative"] - r["relative"] if valid[i] else None
         suggestion = None
-        if valid:
-            differences[i] = abs(signed)
+        if valid[i]:
             reliability[i] = min(r["quality"], a["quality"])
             if details and abs(signed) >= FEEDBACK_ERROR and reliability[i] >= MIN_FEEDBACK_QUALITY:
                 direction = "可再靠近镜头一些" if signed < 0 else "可略向远离镜头的方向调整"
                 suggestion = f"{NAMES[i]}{direction}。"
         if details:
             joints.append(dict(id=JOINTS[i], reference=r["relative"], attempt=a["relative"],
-                               error=abs(signed) if valid else None, valid=valid,
+                               error=abs(signed) if valid[i] else None, valid=bool(valid[i]),
                                reason=r["reason"] or a["reason"], suggestion=suggestion))
 
-    ordinal, directions, feedback = [], [], []
-    for k, (i, j, label) in enumerate(RELATIONS):
-        q = min(reliability[i], reliability[j])
-        if q <= 0:
-            continue
-        r = reference[j]["relative"] - reference[i]["relative"]
-        a = attempt[j]["relative"] - attempt[i]["relative"]
-        relation_error = abs(order(r) - order(a)) / 2
-        ordinal.append((relation_error, q))
-        if 2 <= k <= 5:
-            directions.append((min(abs(r - a) / TOLERANCE, 1), q))
-        if details and q >= MIN_FEEDBACK_QUALITY and abs(r - a) >= FEEDBACK_ERROR:
-            if relation_error or 2 <= k <= 5:
+    feedback = []
+    if details:
+        for k, (i, j, label) in enumerate(RELATIONS):
+            if min(reliability[i], reliability[j]) < MIN_FEEDBACK_QUALITY:
+                continue
+            r = reference[j]["relative"] - reference[i]["relative"]
+            a = attempt[j]["relative"] - attempt[i]["relative"]
+            if abs(r - a) >= FEEDBACK_ERROR and (order(r) != order(a) or 2 <= k <= 5):
                 feedback.append(f"{label}的前后关系与参考动作有差异。")
 
-    valid = np.isfinite(differences)
     coverage = float(np.mean(valid))
-    quality = float(reliability.mean())
-    score = None
-    if valid.sum() >= 4 and len(ordinal) >= 2 and directions:
-        def weighted(values):
-            error, weight = np.array(values).T
-            return np.average(error, weights=weight)
-
-        joint_error = np.average(np.minimum(differences[valid] / TOLERANCE, 1),
-                                 weights=reliability[valid])
-        score = float(100 * (1 - 0.5 * joint_error - 0.3 * weighted(ordinal) - 0.2 * weighted(directions)))
-        score = float(np.clip(score, 0, 100))
+    earned, observed, expected = _direction_evidence(reference, attempt, reliability)
+    if valid.sum() < 4:
+        observed = 0.0
+    quality = float(observed / max(expected, 1.0))
+    score = float(np.clip(100 * earned / observed, 0, 100)) if observed else None
     if details and (score is None or quality < MIN_QUALITY):
         for joint in joints:
             joint["suggestion"] = None
         feedback.clear()
-    return dict(score=score, coverage=coverage, quality=quality, joints=joints, feedback=feedback)
+    return dict(score=score, coverage=coverage, quality=quality, joints=joints, feedback=feedback,
+                observed_direction=float(observed), expected_direction=expected)
 
 
 def fuse(body, depth, quality, weight, completion=1.0):
     effective = weight * quality if depth is not None else 0.0
-    return (1 - effective) * body + effective * (depth or 0) * completion, effective
+    if effective == 0:
+        return body, 0.0
+    # A neutral depth score contributes zero; disagreement can lower the pose score.
+    adjustment = effective * (depth - 50) * completion
+    return float(np.clip(body + adjustment, 0, 100)), effective
 
 
 def sequence_score(reference, attempt, groups, mirror):
-    """Weight each reference instant equally, as in the baseline DTW aggregation."""
-    totals = np.zeros(2)
-    scores, weights = [], []
+    """Apply the existing DTW mapping and average active direction evidence."""
+    coverage_sum = expected = observed = earned = 0.0
     for i, indices in enumerate(groups):
+        weight = 1 / len(indices)
         for j in indices:
             pair = compare_joints(reference[i], attempt[j], mirror)
-            weight = 1 / len(indices)
-            totals[0] += pair["coverage"] * weight
+            coverage_sum += pair["coverage"] * weight
+            expected += pair["expected_direction"] * weight
             if pair["score"] is not None:
-                quality = pair["quality"]
-                totals[1] += quality * weight
-                scores.append(pair["score"])
-                weights.append(weight * quality)
-    coverage, quality = (float(x / len(groups)) for x in totals)
-    score = float(np.clip(np.average(scores, weights=weights), 0, 100)) if (
-        coverage >= MIN_COVERAGE and quality >= MIN_QUALITY and weights
+                observation = pair["observed_direction"] * weight
+                observed += observation
+                earned += observation * pair["score"]
+    coverage = coverage_sum / len(groups) if groups else 0.0
+    quality = observed / max(expected, 1.0)
+    score = float(np.clip(earned / observed, 0, 100)) if (
+        coverage >= MIN_COVERAGE and quality >= MIN_QUALITY and observed
     ) else None
     return score, coverage, quality
 

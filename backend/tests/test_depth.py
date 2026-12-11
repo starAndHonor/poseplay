@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from app.depth_estimation import DepthEstimator, DepthUnavailable, colorize, validate_map
 from app.depth_pipeline import DepthCapture, augment_result
 from app.depth_scoring import (
-    JOINTS, JointSmoother, MIRROR, compare_joints, fuse, order, sample_joints,
+    JOINTS, JointSmoother, MIRROR, compare_joints, fuse, order, sample_joints, sequence_score,
 )
 from app.live_depth import LiveDepth, TTL, reference_policy
 from app.main import create_app
@@ -82,8 +82,29 @@ def test_scoring_mirror_orders_feedback_and_fusion():
     weak = compare_joints(r, joints([p["relative"] for p in a], 0.1), details=True)
     assert not weak["feedback"] and all(not p["suggestion"] for p in weak["joints"])
     assert compare_joints(r, joints([0, 0, None, None, None, None]))["score"] is None
-    assert fuse(80, 100, 0.5, 0.2, 0.8) == pytest.approx((80, 0.1))
+    assert fuse(80, 100, 0.5, 0.2, 0.8) == pytest.approx((84, 0.1))
+    assert fuse(80, 50, 0.5, 0.2, 0.8) == pytest.approx((80, 0.1))
+    assert fuse(80, 0, 0.5, 0.2, 0.8) == pytest.approx((76, 0.1))
+    assert fuse(99, 100, 1, 0.3) == pytest.approx((100, 0.3))
     assert fuse(80, None, 0.9, 0.3) == (80, 0)
+
+
+def test_direction_assistance_tracks_wrist_order_instead_of_passive_joints():
+    reference = joints([0, 0, 0.2, -0.2, 0.6, 0.2])
+    # Errors at passive elbows must have less effect than reversing both wrists.
+    correct = joints([0, 0, -0.2, 0.2, 0.6, 0.2])
+    reversed_wrists = joints([0, 0, 0.2, -0.2, 0.2, 0.6])
+    assert compare_joints(reference, correct)["score"] == pytest.approx(100)
+    assert compare_joints(reference, reversed_wrists)["score"] < 50
+    assert compare_joints(joints([0] * 6), correct)["score"] is None
+
+    missing_wrists = joints([0, 0, 0.2, -0.2, None, None])
+    score, coverage, quality = sequence_score(
+        [reference] * 4, [correct, missing_wrists, missing_wrists, None], [[0], [1], [2], [3]],
+        False,
+    )
+    assert score is None and quality < 0.30
+    assert coverage == pytest.approx(7 / 12)
 
 
 def test_temporal_filter_resets_missing_and_keeps_large_changes():

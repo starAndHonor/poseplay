@@ -14,4 +14,4 @@ Overview of PosePlay for action and facial-expression imitation assessment. (a) 
 
 原论文：https://arxiv.org/pdf/2206.11678
 
-由内置 image_gen 工具生成。工具不提供具体模型版本选择；生成提示词见 `poseplay_method_overview_prompt.txt`。旧定稿图及其 PDF 保留，本图为包含实时稳定与可选深度辅助的新版本。
+由内置 image_gen 工具生成。工具不提供具体模型版本选择。 [生成提示词](poseplay_method_overview_prompt.txt)

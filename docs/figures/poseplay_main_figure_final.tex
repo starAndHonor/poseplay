@@ -1,7 +1,0 @@
-% Requires graphicx. Compile from repository root.
-\begin{figure*}[t]
-  \centering
-  \includegraphics[width=\textwidth]{docs/figures/poseplay_main_figure_final.pdf}
-  \caption{Overview of PosePlay for action and facial-expression imitation assessment. (a) A reference video and an uploaded player video or webcam stream provide RGB inputs; the example illustrates similar arm poses with different smile intensities. (b) Frozen MediaPipe Tasks models estimate 33 body landmarks, 478 face landmarks, facial blendshape coefficients, and head rotation. (c) The estimated 3D body configuration supports upper-body geometric comparison, while facial landmarks, selected expression coefficients, and head rotation characterize facial behavior. Teal and orange denote the reference and player, respectively. (d) Normalization and observation-quality masking precede comparison. Live mode provides provisional scores at the corresponding reference time; after recording, complete sequences are evaluated using constrained dynamic time warping (DTW) with temporal and amplitude-completion terms to produce final action, expression, and overall scores. All 3D data are monocular model estimates rather than measured depth. The people, landmark configurations, coefficient bars, and score bars are schematic illustrations, not experimental measurements.}
-  \label{fig:poseplay-overview}
-\end{figure*}

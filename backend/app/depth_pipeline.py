@@ -8,7 +8,9 @@ import cv2
 import numpy as np
 
 from app.depth_estimation import DepthUnavailable, colorize, estimator, resize_image
-from app.depth_scoring import JointSmoother, fuse, replay_pairs, sample_joints, sequence_score
+from app.depth_scoring import (
+    DEPTH_SCORING_VERSION, JointSmoother, fuse, replay_pairs, sample_joints, sequence_score,
+)
 
 
 log = logging.getLogger("poseplay.depth")
@@ -101,7 +103,7 @@ def augment_result(result, depth, groups, times, weight, mirror, job_id=None):
     if reason:
         score = None
     if score is None and reason is None:
-        reason = "可对齐的关节深度覆盖率或质量不足。"
+        reason = "可用于前后方向比较的关节深度不足。"
     body = result["scores"]["body"]
     fused, effective = fuse(body, score, quality, weight, result["completion"]["body"])
     series = {}
@@ -111,7 +113,8 @@ def augment_result(result, depth, groups, times, weight, mirror, job_id=None):
             for i, row in enumerate(capture.frames)
         ]
     return dict(
-        version=1, status="available" if score is not None else "unavailable", reason=reason,
+        version=1, scoring_version=DEPTH_SCORING_VERSION,
+        status="available" if score is not None else "unavailable", reason=reason,
         body=body, score=round(score, 2) if score is not None else None,
         fused=round(fused, 2), coverage=round(coverage, 4), quality=round(quality, 4),
         weight=weight, effective_weight=round(effective, 4),

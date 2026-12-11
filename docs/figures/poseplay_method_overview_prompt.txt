@@ -16,6 +16,6 @@ At the very bottom concise footnote: "Monocular estimates. Illustrative landmark
 
 Reference: BlazePose GHUM Holistic, Figure 1 (composition only).
 Source: https://arxiv.org/pdf/2206.11678
-Project reference: poseplay_main_figure_final_original.png (earlier approved illustration).
+Project reference: https://github.com/starAndHonor/poseplay/blob/2cf1ee84b53915182b63e3692eff0f84e8899c53/docs/figures/poseplay_main_figure_final_original.png
 Generation: built-in image_gen. The tool does not expose an exact model/version selector.
 All people, landmarks, depth maps, curves and score bars are illustrative, not experimental outputs.

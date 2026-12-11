@@ -7,7 +7,9 @@ import numpy as np
 
 from app.depth_estimation import DepthUnavailable
 from app.depth_pipeline import estimate_joints
-from app.depth_scoring import MIN_COVERAGE, MIN_QUALITY, JointSmoother, compare_joints, fuse
+from app.depth_scoring import (
+    DEPTH_SCORING_VERSION, MIN_COVERAGE, MIN_QUALITY, JointSmoother, compare_joints, fuse,
+)
 
 
 log = logging.getLogger("poseplay.live_depth")
@@ -55,6 +57,7 @@ class LiveDepth:
         score = pair["score"] if pair["coverage"] >= MIN_COVERAGE and pair["quality"] >= MIN_QUALITY else None
         fused, effective = fuse(body, score, pair["quality"], self.weight)
         return dict(status="available" if score is not None else "low_quality",
+                    scoring_version=DEPTH_SCORING_VERSION,
                     score=round(score, 2) if score is not None else None,
                     body=body, fused=round(fused, 2), effective_weight=round(effective, 4),
                     source_time=time, reference_time=ref["timestamp"], ttl_seconds=TTL,

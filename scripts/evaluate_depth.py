@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 
 from app.depth_estimation import estimator
 from app.depth_pipeline import DepthCapture
-from app.depth_scoring import fuse, sequence_score
+from app.depth_scoring import DEPTH_SCORING_VERSION, fuse, sequence_score
 from app.extraction import VideoError, extract_video
 from app.scoring import QualityError, compare_sequences
 
@@ -67,7 +67,7 @@ def evaluate(case, videos):
     if reason:
         depth = None
     if depth is None and reason is None:
-        reason = "可对齐的关节深度覆盖率或质量不足。"
+        reason = "可用于前后方向比较的关节深度不足。"
     row.update(C_depth=depth, depth_coverage=coverage, depth_quality=quality, depth_reason=reason,
                profiles={role: videos[role][2] for role in ("reference", "attempt")})
     for weight in WEIGHTS:
@@ -140,7 +140,8 @@ def main():
         except (VideoError, QualityError) as exc:
             rows.append(dict(case, error=str(exc)))
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    report = dict(cases=rows, metrics_by_split=summarize(rows))
+    report = dict(depth_scoring_version=DEPTH_SCORING_VERSION,
+                  cases=rows, metrics_by_split=summarize(rows))
     args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False), encoding="utf-8")
     flat = [{key: value for key, value in row.items() if key != "profiles"} for row in rows]
     fields = list(dict.fromkeys(key for row in flat for key in row))
