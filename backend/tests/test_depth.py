@@ -214,7 +214,7 @@ def upload(client, **settings):
 @real_depth
 def test_real_depth_upload_dtw_preview_cache_and_baseline_identity(tmp_path):
     with TestClient(create_app(tmp_path)) as client:
-        _, baseline = upload(client)
+        _, baseline = upload(client, depth="false")
         ident, enabled = upload(client, depth="true")
         assert "depth" not in baseline
         for field in ("scores", "timeline", "quality", "completion"):
@@ -243,7 +243,9 @@ def test_failed_depth_branch_preserves_original_result(tmp_path, monkeypatch):
 
     monkeypatch.setattr(DepthEstimator, "estimate", fail)
     with TestClient(create_app(tmp_path)) as client:
-        _, enabled = upload(client, depth="true")
+        _, enabled = upload(client)
+        _, disabled = upload(client, depth="false")
+        assert "depth" not in disabled
         depth = enabled["depth"]
         assert depth["status"] == "unavailable" and depth["reason"] == "模型准备失败"
         assert depth["fused"] == enabled["scores"]["body"] and depth["effective_weight"] == 0
@@ -300,12 +302,12 @@ def test_real_live_depth_result_is_bounded_and_keeps_pose_scores(tmp_path):
               f"median {np.median([row['inference_ms'] for row in unique.values()]):.2f} ms.")
 
 
-def test_depth_is_opt_in_for_upload_and_live_reference(tmp_path):
-    """Merging the optional feature must not change existing API defaults."""
+def test_depth_is_on_by_default_for_upload_and_live_reference(tmp_path):
+    """Upload and live APIs enable depth by default; explicit false disables it."""
     schema = create_app(tmp_path).openapi()
     for route in ("/api/compare", "/api/live/references"):
         body = schema["paths"][route]["post"]["requestBody"]["content"]["multipart/form-data"]["schema"]
         name = body["$ref"].rsplit("/", 1)[-1]
         settings = schema["components"]["schemas"][name]["properties"]
-        assert settings["depth"]["default"] is False
+        assert settings["depth"]["default"] is True
         assert settings["depth_weight"]["default"] == 0.15

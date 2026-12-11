@@ -237,7 +237,7 @@ def create_app(data_dir=None):
         attempt: Annotated[UploadFile, File()],
         mode: Annotated[Literal["body", "face", "combined"], Form()] = "combined",
         mirror: Annotated[bool, Form()] = False,
-        depth: Annotated[bool, Form()] = False,
+        depth: Annotated[bool, Form()] = True,
         depth_weight: Annotated[float, Form(ge=0, le=MAX_WEIGHT)] = DEFAULT_WEIGHT,
     ):
         if not slots.acquire(blocking=False):

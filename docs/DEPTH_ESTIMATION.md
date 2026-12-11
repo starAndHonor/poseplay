@@ -21,7 +21,7 @@ npm --prefix frontend run build
 uv run --no-sync uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
 ```
 
-打开 `http://127.0.0.1:8000/#analysis`，选择动作或综合模式，勾选「启用深度辅助」。表情模式继续走原有管线。权重准备默认访问 Hugging Face，也可传入 `--host https://hf-mirror.com`，所有来源均须匹配清单中的 SHA-256。深度默认关闭。
+打开 `http://127.0.0.1:8000/#analysis`，选择动作或综合模式，保持「启用深度辅助」勾选（默认开启，可手动关闭）。表情模式继续走原有管线。权重准备默认访问 Hugging Face，也可传入 `--host https://hf-mirror.com`，所有来源均须匹配清单中的 SHA-256。深度默认开启；API 省略 `depth` 时启用，传 `depth=false` 可关闭。资源不可用时回退原评分。
 
 Linux 和 Windows 的锁文件默认选择 CPU 版 PyTorch。具备相应 NVIDIA 驱动时，可在同步环境后切换到官方 CUDA 12.8 版，再用 `uv run --no-sync` 运行。
 

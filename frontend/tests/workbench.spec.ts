@@ -1,3 +1,4 @@
+import { captureDepthSettings } from "./depth-settings";
 import { test, expect } from "@playwright/test";
 import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
@@ -9,8 +10,14 @@ test("upload real videos and display actual combined inference", async ({
   await page.setViewportSize({ width: 1440, height: 1000 });
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
+  await captureDepthSettings(page);
   await page.goto("/#analysis");
-  await expect(page.getByRole("checkbox", { name: /启用深度辅助/ })).not.toBeChecked();
+  const depthToggle = page.getByRole("checkbox", { name: /启用深度辅助/ });
+  await expect(depthToggle).toBeChecked();
+  await depthToggle.uncheck();
+  const uploadRequest = page.waitForRequest(
+    (r) => r.url().endsWith("/api/compare") && r.method() === "POST",
+  );
   await expect(page.getByText("本地模型已就绪")).toBeVisible();
   await expect(
     page.getByRole("button", { name: "开始模仿评分" }),
@@ -31,6 +38,10 @@ test("upload real videos and display actual combined inference", async ({
     .toEqual([true, true]);
   await captureThemes(page, "analysis");
   await page.getByRole("button", { name: "开始模仿评分" }).click();
+  await uploadRequest;
+  expect(
+    await page.evaluate(() => (window as any).__depthSettings),
+  ).toContainEqual({ path: "/api/compare", depth: "false" });
   await expect(page.getByText("你的模仿成绩")).toBeVisible({ timeout: 100000 });
   await expect(page.getByText("动作姿态", { exact: true })).toBeVisible();
   await expect(page.getByText("表情相似", { exact: true })).toBeVisible();

@@ -122,7 +122,7 @@ def test_cancel_preparing_reference_removes_files_and_releases_slot(
     entered = threading.Event()
     release = threading.Event()
 
-    def blocked(path, mode, progress):
+    def blocked(path, mode, progress, **kwargs):
         entered.set()
         release.wait(5)
         progress(0.5)

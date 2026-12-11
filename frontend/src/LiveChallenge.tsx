@@ -199,7 +199,7 @@ export default function LiveChallenge({
         form.append("reference", reference);
         form.append("mode", mode);
         form.append("mirror", String(mirror));
-        if (wantsDepth) form.append("depth", "true");
+        form.append("depth", String(wantsDepth));
         const j = await request("/api/live/references", {
           method: "POST",
           body: form,

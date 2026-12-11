@@ -15,7 +15,7 @@ export default function App() {
   const [deleteJob, setDeleteJob] = useState<Job | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState(false);
-  const [liveDepth, setLiveDepth] = useState(false);
+  const [liveDepth, setLiveDepth] = useState(true);
   const { busy, stopPlayback, refreshHistory } = analysis;
 
   useEffect(() => {

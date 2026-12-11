@@ -23,7 +23,7 @@ export function useAnalysis() {
   const [attempt, setAttempt] = useState<File | null>(null);
   const [mode, setMode] = useState<Mode>("combined");
   const [mirror, setMirror] = useState(false);
-  const [depthEnabled, setDepthEnabled] = useState(false);
+  const [depthEnabled, setDepthEnabled] = useState(true);
   const [busy, setBusy] = useState(false);
   const [job, setJob] = useState<Job | null>(null);
   const [result, setResult] = useState<Result | null>(null);
@@ -136,7 +136,7 @@ export function useAnalysis() {
       form.append("attempt", player);
       form.append("mode", mode);
       form.append("mirror", String(mirror));
-      if (analyzeDepth && mode !== "face") form.append("depth", "true");
+      form.append("depth", String(analyzeDepth && mode !== "face"));
       const { id } = await api<{ id: string }>("/api/compare", {
         method: "POST",
         body: form,

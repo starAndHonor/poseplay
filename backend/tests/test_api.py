@@ -91,7 +91,7 @@ def test_bounded_queue_and_persisted_cleanup(tmp_path, monkeypatch):
 
     event = threading.Event()
 
-    def blocked(*args):
+    def blocked(*args, **kwargs):
         event.wait(5)
         raise main.VideoError("解码失败")
 

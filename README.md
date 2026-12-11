@@ -6,7 +6,7 @@
 
 - **动作与表情评分**：复用 MediaPipe 预训练模型，结合三维几何、表情系数与受约束 DTW。
 - **实时稳定展示**：使用 OneEuroFilter 与四元数平滑，展示处理与评分数据保持独立。
-- **可选深度辅助**：Depth Anything V2 Small 提供相对深度比较；默认关闭，实验融合分单独显示。
+- **可选深度辅助**：Depth Anything V2 Small 提供相对深度比较；默认开启，实验融合分单独显示。
 
 ## 系统总览 / System overview
 
@@ -19,13 +19,15 @@
 <details>
 <summary>展开中英文论文图注</summary>
 
-**中文图注。** PosePlay 动作与面部表情模仿评估方法总览。(a) 输入参考视频和模仿视频或摄像头画面，示例展示相近的上肢姿态与不同强度的微笑。(b) 使用冻结的 MediaPipe Tasks 模型提取人体与面部数据。(c) 人体模型输出 33 个关键点，当前动作评分采用双肩、双肘与双腕；面部模型输出 478 个关键点、表情系数与头部旋转。(d) 经归一化、质量掩码和镜像处理，实时模式计算暂定分；录制结束后，对完整序列执行受约束 DTW，并结合节奏和完成度得到原始最终成绩。(e) 仅在实时展示分支中使用基于时间戳的 OneEuroFilter、四元数平滑及缺失观测重置，不改变评分输入。(f) 默认关闭的深度辅助采用 Depth Anything V2 Small 估计相对逆深度，经前景约束采样与肩部基准归一化获得深度相似度，再按观测质量输出单独的实验融合动作分；深度不可用时回退原动作分，不覆盖原始综合成绩。三维数据均为单目估计，图中人物、关键点、深度图、滤波曲线和评分条均为方法示意，并非实验测量结果。
+**中文图注。** PosePlay 动作与面部表情模仿评估方法总览。(a) 输入参考视频和模仿视频或摄像头画面，示例展示相近的上肢姿态与不同强度的微笑。(b) 使用冻结的 MediaPipe Tasks 模型提取人体与面部数据。(c) 人体模型输出 33 个关键点，当前动作评分采用双肩、双肘与双腕；面部模型输出 478 个关键点、表情系数与头部旋转。(d) 经归一化、质量掩码和镜像处理，实时模式计算暂定分；录制结束后，对完整序列执行受约束 DTW，并结合节奏和完成度得到原始最终成绩。(e) 仅在实时展示分支中使用基于时间戳的 OneEuroFilter、四元数平滑及缺失观测重置，不改变评分输入。(f) 默认开启的深度辅助采用 Depth Anything V2 Small 估计相对逆深度，经前景约束采样与肩部基准归一化获得深度相似度，再按观测质量输出单独的实验融合动作分；深度不可用时回退原动作分，不覆盖原始综合成绩。三维数据均为单目估计，图中人物、关键点、深度图、滤波曲线和评分条均为方法示意，并非实验测量结果。
 
-**English caption.** Overview of PosePlay for action and facial-expression imitation assessment. (a) Reference and player RGB videos or webcam frames illustrate similar upper-body poses with different smile intensities. (b) Frozen MediaPipe Tasks models provide body and facial observations. (c) The body estimator outputs 33 landmarks, with shoulders, elbows and wrists used for action scoring; the face estimator outputs 478 landmarks, blendshape coefficients and head rotation. (d) Normalization, quality masking and the selected mirror convention precede provisional live comparison and final full-sequence constrained DTW assessment with timing and completion terms. (e) Timestamp-aware One Euro filtering, quaternion smoothing and resets on missing observations stabilize live visualization only, without changing scoring inputs. (f) Optional depth assistance, disabled by default, uses Depth Anything V2 Small relative inverse-depth maps, foreground-constrained joint sampling and shoulder-relative normalization. Quality-weighted fusion produces a separate auxiliary action score and falls back to the original action score when unavailable; the original overall score is preserved. All 3D data are monocular estimates. People, landmarks, depth maps, filter traces and score bars are illustrative, not experimental measurements.
+**English caption.** Overview of PosePlay for action and facial-expression imitation assessment. (a) Reference and player RGB videos or webcam frames illustrate similar upper-body poses with different smile intensities. (b) Frozen MediaPipe Tasks models provide body and facial observations. (c) The body estimator outputs 33 landmarks, with shoulders, elbows and wrists used for action scoring; the face estimator outputs 478 landmarks, blendshape coefficients and head rotation. (d) Normalization, quality masking and the selected mirror convention precede provisional live comparison and final full-sequence constrained DTW assessment with timing and completion terms. (e) Timestamp-aware One Euro filtering, quaternion smoothing and resets on missing observations stabilize live visualization only, without changing scoring inputs. (f) Optional depth assistance, enabled by default, uses Depth Anything V2 Small relative inverse-depth maps, foreground-constrained joint sampling and shoulder-relative normalization. Quality-weighted fusion produces a separate auxiliary action score and falls back to the original action score when unavailable; the original overall score is preserved. All 3D data are monocular estimates. People, landmarks, depth maps, filter traces and score bars are illustrative, not experimental measurements.
 
 </details>
 
-构图参考 [BlazePose GHUM Holistic 的 Fig. 1](https://arxiv.org/pdf/2206.11678)，以本项目实际实现重绘。上方为原始评分流程，下方分别展示仅影响实时几何显示的稳定层，以及默认关闭、单独输出融合动作分的深度辅助。
+主图中的 “OFF by default” 是生成时的旧默认设置；当前功能默认开启，以本节和深度辅助说明为准。
+
+构图参考 [BlazePose GHUM Holistic 的 Fig. 1](https://arxiv.org/pdf/2206.11678)，以本项目实际实现重绘。上方为原始评分流程，下方分别展示仅影响实时几何显示的稳定层，以及默认开启、单独输出融合动作分的深度辅助。
 
 ## 技术难点与解决方案
 
@@ -52,9 +54,10 @@
 首次安装或在其他电脑准备环境：
 
 ```bash
-uv sync --group dev
+uv sync --locked --group dev --group depth
 npm --prefix frontend ci
-uv run python scripts/prepare_models.py
+uv run --no-sync python scripts/prepare_models.py
+uv run --no-sync python scripts/prepare_depth_model.py
 npm --prefix frontend run build
 ./scripts/start.sh
 ```
@@ -101,11 +104,11 @@ OneEuroFilter 按源帧时间戳平滑三维点，头部旋转使用自适应四
 
 人体与面部使用独立尺度，坐标转换和镜像只在约定的位置执行，避免重复翻转。三维坐标仍为单目估计，滤波不能纠正错误深度。老记录缺少三维数据时保留视频与二维骨架，可重新分析生成新数据；WebGL 不可用时保留二维流程。实现、坐标约定、滤波参数与接口版本见 [三维展示说明](docs/3D_VISUALIZATION.md)，算法来源与许可见 [第三方说明](THIRD_PARTY_NOTICES.md)。
 
-## 可选深度辅助（实验功能，默认关闭）
+## 可选深度辅助（实验功能，默认开启）
 
-**双视频分析与实时跟练的深度辅助均默认关闭**，API 未传 `depth=true` 时继续使用原有 MediaPipe 与 DTW 管线，不加载深度模型。正常使用无需安装可选深度依赖或下载深度权重。
+**双视频分析与实时跟练的深度辅助均默认开启**，可取消勾选关闭；API 省略 `depth` 时默认开启，传 `depth=false` 时关闭。纯表情模式不运行深度分支。实际深度推理需要可选依赖和本地权重；未准备资源、模型异常或质量不足时仍回退原评分。
 
-准备可选依赖与 Depth Anything V2 Small 权重后，在双视频分析的动作或综合模式勾选「启用深度辅助」。
+若已有环境尚未准备深度资源，运行以下命令。动作或综合模式的「启用深度辅助」与实时模式的「实验性深度辅助」默认勾选，可手动关闭。
 
 ```bash
 uv sync --locked --group dev --group depth
@@ -154,7 +157,7 @@ npx playwright test
 
 三维与实时稳定功能验证（2026-12-05）：真实模型后端测试 38 项通过；前端测试 18 项通过（8 项滤波／坐标单元测试、10 项浏览器流程测试）；生产构建通过。覆盖稳定显示切换、时间戳重置、丢点恢复、旋转矩阵有效性、上传三维交互、实时录制评分、回放和无障碍检查。合成抖动测试不作为真人姿态精度或评分准确率的证据。
 
-深度分支合并验收（2026-12-10）：后端 47 项通过、3 项真实深度测试跳过；前端 19 项通过、1 项真实深度回放测试跳过；生产构建通过。本机尚未准备可选深度权重，未复测真实深度推理。验收区分默认流程与可选深度模型：默认流程检查上传／实时开关与 API 均为关闭状态，验证已有分析、录制、三维回放和降级；真实深度权重相关测试需要另外准备可选资源。分支作者的 CPU／CUDA 实测记录见 [深度实验说明](docs/DEPTH_ESTIMATION.md#2026-12-09-实测)，不代表当前机器已复现，也不证明融合评分更准确。
+深度分支合并验收（2026-12-10）：后端 47 项通过、3 项真实深度测试跳过；前端 19 项通过、1 项真实深度回放测试跳过；生产构建通过。本机尚未准备可选深度权重，未复测真实深度推理。验收区分默认流程与可选深度模型：默认流程检查上传／实时开关与 API 当时均为关闭状态（2026-12-11 起改为默认开启），验证已有分析、录制、三维回放和降级；真实深度权重相关测试需要另外准备可选资源。分支作者的 CPU／CUDA 实测记录见 [深度实验说明](docs/DEPTH_ESTIMATION.md#2026-12-09-实测)，不代表当前机器已复现，也不证明融合评分更准确。
 
 </details>
 
@@ -174,7 +177,7 @@ uv run python scripts/prepare_dynamic_test_data.py
 
 ## 系统架构
 
-架构参见上方[方法主图](docs/figures/poseplay_method_overview.png)：共享预训练模型提取观测，原评分与三维展示分别处理；深度辅助默认关闭，沿用原 DTW 对齐但不覆盖原成绩。详细坐标与滤波说明见 [三维展示说明](docs/3D_VISUALIZATION.md)，深度采样、质量门槛及融合策略见 [深度算法说明](docs/DEPTH_ESTIMATION.md)。
+架构参见上方[方法主图](docs/figures/poseplay_method_overview.png)：共享预训练模型提取观测，原评分与三维展示分别处理；深度辅助默认开启，沿用原 DTW 对齐但不覆盖原成绩。详细坐标与滤波说明见 [三维展示说明](docs/3D_VISUALIZATION.md)，深度采样、质量门槛及融合策略见 [深度算法说明](docs/DEPTH_ESTIMATION.md)。
 
 ## 实现结构
 

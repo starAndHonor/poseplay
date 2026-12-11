@@ -1,3 +1,4 @@
+import { captureDepthSettings } from "./depth-settings";
 import { test, expect, chromium } from "@playwright/test";
 import { captureThemes } from "./screenshot";
 import path from "node:path";
@@ -50,9 +51,22 @@ test("webcam challenge receives real scores then records and obtains final DTW r
         } catch {}
       }),
     );
+    await captureDepthSettings(page);
     await page.goto("/#live");
-    await expect(page.getByRole("checkbox", { name: "实验性深度辅助", exact: true })).not.toBeChecked();
+    const depthToggle = page.getByRole("checkbox", {
+      name: "实验性深度辅助",
+      exact: true,
+    });
+    await expect(depthToggle).toBeChecked();
+    await depthToggle.uncheck();
+    const referenceRequest = page.waitForRequest(
+      (r) => r.url().endsWith("/api/live/references") && r.method() === "POST",
+    );
     await page.getByLabel("上传实时参考视频").setInputFiles(clip);
+    await referenceRequest;
+    expect(
+      await page.evaluate(() => (window as any).__depthSettings),
+    ).toContainEqual({ path: "/api/live/references", depth: "false" });
     await expect(
       page.getByRole("button", { name: "开启摄像头", exact: true }),
     ).toBeEnabled({ timeout: 60000 });
